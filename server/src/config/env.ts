@@ -1,0 +1,64 @@
+import { configDotenv } from "dotenv";
+import { z } from "zod";
+
+configDotenv();
+
+// Environment variable schema
+const envSchema = z.object({
+  NODE_ENV: z
+    .enum(["development", "production", "test"])
+    .default("development"),
+  PORT: z.string().default("8000").transform(Number),
+  
+  // Redis
+  REDIS_URL: z.string().url("Invalid Redis URL").default("redis://localhost:6379"),
+  REDIS_PASSWORD: z.string().optional(),
+  REDIS_DB: z.string().default("0").transform(Number),
+  
+  // CORS
+  CLIENT_URL: z.string().url().default("http://localhost:5173"),
+  ALLOWED_ORIGINS: z.string().default("http://localhost:5173"),
+  
+  // Security
+  RATE_LIMIT_WINDOW_MS: z.string().default("60000").transform(Number),
+  RATE_LIMIT_MAX_REQUESTS: z.string().default("100").transform(Number),
+  MAX_PLAYERS_PER_ROOM: z.string().default("8").transform(Number),
+  MAX_CUSTOM_WORDS: z.string().default("100").transform(Number),
+  MAX_WORD_LENGTH: z.string().default("50").transform(Number),
+  
+  // Game
+  ROOM_TTL_SECONDS: z.string().default("3600").transform(Number),
+  MAX_NAME_LENGTH: z.string().default("20").transform(Number),
+  MIN_NAME_LENGTH: z.string().default("1").transform(Number),
+  
+  // Monitoring
+  SENTRY_DSN: z.string().optional(),
+  LOG_LEVEL: z.enum(["error", "warn", "info", "debug"]).default("info"),
+});
+
+// Validate and export config
+function validateEnv() {
+  try {
+    const parsed = envSchema.parse(process.env);
+    return parsed;
+  } catch (error) {
+    console.error("❌ Invalid environment variables:");
+    if (error instanceof z.ZodError) {
+      error.issues.forEach((err) => {
+        console.error(`  - ${err.path.join(".")}: ${err.message}`);
+      });
+    }
+    process.exit(1);
+  }
+}
+
+export const config = validateEnv();
+
+// Helper to get allowed origins as array
+export const getAllowedOrigins = (): string[] => {
+  return config.ALLOWED_ORIGINS.split(",").map((origin) => origin.trim());
+};
+
+// Export for easy access
+export default config;
+

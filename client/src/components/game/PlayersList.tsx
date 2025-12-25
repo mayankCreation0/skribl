@@ -1,0 +1,145 @@
+import React from 'react'
+import { useGameStore, Player } from '@/store/gameStore'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Card } from '@/components/layouts/Layout'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { Crown, Pencil, Check } from 'lucide-react'
+import { cn, getInitials } from '@/lib/utils'
+import { motion, AnimatePresence } from 'framer-motion'
+
+interface PlayerCardProps {
+  player: Player
+  isHost: boolean
+  isDrawing: boolean
+  rank?: number
+}
+
+function PlayerCard({ player, isHost, isDrawing, rank }: PlayerCardProps) {
+  const colors = [
+    'bg-game-purple',
+    'bg-game-pink',
+    'bg-game-blue',
+    'bg-game-green',
+    'bg-game-orange',
+  ]
+  
+  const avatarColor = colors[player.appearance[0] % colors.length]
+
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, scale: 0.8 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.8 }}
+      className={cn(
+        "relative p-3 rounded-lg border-2 transition-all",
+        isDrawing && "border-primary glow",
+        player.guessed && "border-success",
+        !isDrawing && !player.guessed && "border-border"
+      )}
+    >
+      {/* Rank Badge */}
+      {rank !== undefined && rank <= 3 && (
+        <div className={cn(
+          "absolute -top-2 -left-2 h-6 w-6 rounded-full flex items-center justify-center text-xs font-bold",
+          rank === 1 && "bg-yellow-500",
+          rank === 2 && "bg-gray-400",
+          rank === 3 && "bg-orange-600"
+        )}>
+          {rank}
+        </div>
+      )}
+
+      <div className="flex items-center gap-3">
+        {/* Avatar */}
+        <div className="relative">
+          <Avatar className={cn("h-12 w-12 border-2 border-background", avatarColor)}>
+            <AvatarFallback className={avatarColor}>
+              <span className="text-white font-bold">
+                {getInitials(player.name)}
+              </span>
+            </AvatarFallback>
+          </Avatar>
+
+          {/* Status Indicators */}
+          {isHost && (
+            <div className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-yellow-500 flex items-center justify-center">
+              <Crown className="h-3 w-3 text-white" />
+            </div>
+          )}
+          {isDrawing && (
+            <div className="absolute -bottom-1 -right-1 h-5 w-5 rounded-full bg-primary flex items-center justify-center">
+              <Pencil className="h-3 w-3 text-white" />
+            </div>
+          )}
+          {player.guessed && (
+            <div className="absolute -bottom-1 -right-1 h-5 w-5 rounded-full bg-success flex items-center justify-center animate-bounce-in">
+              <Check className="h-3 w-3 text-white" />
+            </div>
+          )}
+        </div>
+
+        {/* Player Info */}
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <p className="font-semibold truncate">{player.name}</p>
+            {isDrawing && (
+              <span className="text-xs text-primary font-medium">Drawing...</span>
+            )}
+          </div>
+          <p className="text-sm text-muted-foreground">
+            <span className="font-medium text-foreground">{player.score}</span> points
+          </p>
+        </div>
+      </div>
+
+      {/* Guessed Indicator */}
+      {player.guessed && (
+        <motion.div
+          initial={{ width: 0 }}
+          animate={{ width: '100%' }}
+          className="absolute bottom-0 left-0 h-1 bg-success rounded-full"
+        />
+      )}
+    </motion.div>
+  )
+}
+
+export function PlayersList() {
+  const { room, currentPlayer, getCurrentDrawer } = useGameStore()
+  
+  if (!room) return null
+
+  const drawer = getCurrentDrawer()
+  const rankedPlayers = [...room.players].sort((a, b) => b.score - a.score)
+
+  return (
+    <Card className="h-full flex flex-col">
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="font-heading font-bold text-lg">
+          Players ({room.players.length}/{room.settings.players})
+        </h3>
+        <div className="text-sm text-muted-foreground">
+          Round {room.gameState.currentRound}/{room.settings.rounds}
+        </div>
+      </div>
+
+      <ScrollArea className="flex-1">
+        <div className="space-y-2 pr-4">
+          <AnimatePresence mode="popLayout">
+            {rankedPlayers.map((player, index) => (
+              <PlayerCard
+                key={player.playerId}
+                player={player}
+                isHost={player.playerId === room.creator}
+                isDrawing={drawer?.playerId === player.playerId}
+                rank={index + 1}
+              />
+            ))}
+          </AnimatePresence>
+        </div>
+      </ScrollArea>
+    </Card>
+  )
+}
+
