@@ -6,7 +6,7 @@ class SocketService {
   private socket: Socket | null = null
   private reconnectTimer: NodeJS.Timeout | null = null
   private pingInterval: NodeJS.Timeout | null = null
-  private messageQueue: Array<{ event: string; data: any }> = []
+  private messageQueue: Array<{ event: string; data: unknown }> = []
   private readonly MAX_RECONNECT_ATTEMPTS = 5
   private readonly RECONNECT_DELAY = 2000
   private readonly PING_INTERVAL = 5000
@@ -103,11 +103,11 @@ class SocketService {
     })
 
     // Error handling
-    this.socket.on('error', (error: any) => {
+    this.socket.on('error', (error: unknown) => {
       console.error('Socket error:', error)
       toast({
         title: 'Error',
-        description: error.message || 'An error occurred',
+        description: (error as Error).message || 'An error occurred',
         variant: 'destructive',
       })
     })
@@ -171,7 +171,7 @@ class SocketService {
     }, this.RECONNECT_DELAY)
   }
 
-  emit(event: string, data?: any) {
+  emit(event: string, data?: unknown) {
     if (this.socket?.connected) {
       this.socket.emit(event, data)
     } else {
@@ -181,15 +181,15 @@ class SocketService {
     }
   }
 
-  on(event: string, callback: (...args: any[]) => void) {
+  on(event: string, callback: (...args: unknown[]) => void) {
     this.socket?.on(event, callback)
   }
 
-  off(event: string, callback?: (...args: any[]) => void) {
+  off(event: string, callback?: (...args: unknown[]) => void) {
     this.socket?.off(event, callback)
   }
 
-  once(event: string, callback: (...args: any[]) => void) {
+  once(event: string, callback: (...args: unknown[]) => void) {
     this.socket?.once(event, callback)
   }
 
