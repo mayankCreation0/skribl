@@ -49,7 +49,7 @@
   ],
   "env": {
     "NODE_ENV": "production",
-    "VITE_SERVER_URL": "https://skrible-server-poghektm2a-uc.a.run.app"
+    "VITE_SERVER_URL": "https://skrible-server-621851199274.us-central1.run.app"
   }
 }
 
