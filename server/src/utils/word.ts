@@ -1,8 +1,15 @@
 import fs from "fs";
 import path from "path";
 import { Languages } from "../types";
+import { logger } from "../config/logger";
 
-const WORDS_DIR = path.join(__dirname, "../../words");
+// In production (Docker), words are at /app/words
+// In development, words are at ../../words relative to dist/src/utils
+const WORDS_DIR = process.env.NODE_ENV === 'production' 
+  ? path.join(process.cwd(), "words")
+  : path.join(__dirname, "../../words");
+
+logger.info("Words directory configured", { wordsDir: WORDS_DIR, nodeEnv: process.env.NODE_ENV });
 const CUSTOM_WORDS_WEIGHT = 3;
 
 // Cache words in memory
