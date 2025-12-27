@@ -1,4 +1,4 @@
-# Multi-stage build for production-grade deployment
+# Multi-stage build optimized for Cloud Run
 FROM node:20-alpine AS base
 
 # Install dependencies only when needed
@@ -7,10 +7,9 @@ WORKDIR /app
 
 # Copy package files
 COPY package*.json ./
-COPY yarn.lock ./
 
-# Install dependencies
-RUN yarn install --frozen-lockfile --production=false
+# Install dependencies using npm (more reliable for CI/CD)
+RUN npm ci --only=production=false
 
 # Build the application
 FROM base AS builder
@@ -21,7 +20,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
 # Build TypeScript
-RUN yarn build
+RUN npm run build
 
 # Production image
 FROM base AS runner
@@ -38,11 +37,10 @@ RUN addgroup --system --gid 1001 nodejs && \
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/words ./words
 COPY --from=builder /app/package*.json ./
-COPY --from=builder /app/yarn.lock ./
 
 # Install only production dependencies
-RUN yarn install --frozen-lockfile --production && \
-    yarn cache clean
+RUN npm ci --only=production && \
+    npm cache clean --force
 
 # Create logs directory
 RUN mkdir -p logs && chown -R serveruser:nodejs logs
@@ -50,10 +48,11 @@ RUN mkdir -p logs && chown -R serveruser:nodejs logs
 # Switch to non-root user
 USER serveruser
 
-# Expose port
+# Cloud Run uses PORT environment variable
+ENV PORT=8000
 EXPOSE 8000
 
-# Health check
+# Health check (Cloud Run has its own health checks, but keep for local testing)
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
   CMD node -e "require('http').get('http://localhost:8000/health', (r) => { process.exit(r.statusCode === 200 ? 0 : 1) })"
 

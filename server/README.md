@@ -10,7 +10,9 @@
 
 **A production-ready, feature-rich multiplayer drawing and guessing game server that surpasses [skribbl.io](https://skribbl.io)**
 
-[Features](#features) • [Quick Start](#quick-start) • [Documentation](#documentation) • [Architecture](#architecture)
+🚀 **Now with automated CI/CD deployment to Google Cloud Run!** See [QUICKSTART.md](./QUICKSTART.md)
+
+[Features](#features) • [Quick Start](#quick-start) • [Documentation](#documentation) • [Architecture](#architecture) • [Deployment](#deployment)
 
 </div>
 
@@ -137,9 +139,34 @@ docker-compose down
 
 ## 📚 Documentation
 
+- **[Quick Deployment Guide](./QUICKSTART.md)** - Deploy to Cloud Run in 5 minutes
+- **[Full Deployment Documentation](./DEPLOYMENT.md)** - Complete CI/CD setup and troubleshooting
 - **[API Documentation](./API_DOCUMENTATION.md)** - Complete API reference
 - **[Environment Variables](#environment-variables)** - Configuration options
 - **[Architecture](#architecture)** - System design
+
+---
+
+## 🚀 Deployment
+
+### Cloud Run (Automated)
+
+We provide a complete CI/CD pipeline for Google Cloud Run:
+
+1. **[QUICKSTART.md](./QUICKSTART.md)** - Get deployed in 5 minutes
+2. **[DEPLOYMENT.md](./DEPLOYMENT.md)** - Detailed setup and troubleshooting
+
+**Features:**
+- ✅ Automated testing on every PR
+- ✅ Automated deployment on push to main
+- ✅ Docker image building via GitHub Actions
+- ✅ Health checks and rollback support
+- ✅ Zero-downtime deployments
+- ✅ Auto-scaling from 0 to 10 instances
+
+### Manual Deployment
+
+See [Docker Setup](#docker-setup-recommended-for-production) for self-hosted deployment.
 
 ---
 

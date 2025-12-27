@@ -1,0 +1,36 @@
+# Ignore files for Google Cloud deployment
+node_modules/
+npm-debug.log
+.env
+.env.*
+.git/
+.gitignore
+.github/
+*.log
+logs/
+*.md
+.DS_Store
+.vscode/
+.idea/
+
+# Test files
+**/__tests__/
+**/*.test.ts
+**/*.spec.ts
+jest.config.js
+tsconfig.json
+
+# Development files
+docker-compose.yml
+monitoring/
+backup.sh
+restore.sh
+redis.conf
+start.sh
+
+# Keep only production essentials
+!dist/
+!words/
+!package*.json
+!yarn.lock
+
