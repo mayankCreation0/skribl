@@ -11,7 +11,7 @@ interface ReconnectionData {
   wasHost: boolean;
 }
 
-const RECONNECTION_TTL = 10; // 60 seconds grace period
+const RECONNECTION_TTL = 60; // 60 seconds grace period
 const RECONNECTION_PREFIX = "reconnection:";
 
 /**

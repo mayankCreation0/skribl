@@ -33,9 +33,11 @@ export enum RounEndReason {
 
 export interface Player extends PlayerData {
   playerId: string;
+  playerToken?: string; // UUID for reliable reconnection detection
   score: number;
   guessed: boolean;
   guessedAt: Date | null;
+  lastSeenAt?: Date; // Track last activity for reconnection timeout
 }
 
 export interface GameState {

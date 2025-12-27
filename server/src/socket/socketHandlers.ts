@@ -627,6 +627,12 @@ export function setupSocket(io: Server) {
         const room = await getRoomFromSocket(socket);
         const player = room?.players.find((p) => p.playerId === socket.id);
 
+        // Update lastSeenAt timestamp for reconnection timeout tracking
+        if (room && player) {
+          player.lastSeenAt = new Date();
+          await setRedisRoom(room.roomId, room);
+        }
+
         // Store reconnection data if player was in a game
         if (room && player && auth?.playerToken) {
           await storeReconnectionData(socket, room, player);
@@ -677,7 +683,7 @@ export function setupSocket(io: Server) {
               await clearReconnectionData(auth.playerToken!);
             }
             // If reconnectionData is null, player already reconnected successfully
-          }, 30 * 1000); // 30 second grace period (reduced from 60)
+          }, 60 * 1000); // 60 second grace period (matches RECONNECTION_TTL)
         } else {
           // Not in a game or no token, remove immediately
           await handlePlayerLeft(socket, io);

@@ -638,10 +638,38 @@ export async function handleNewPlayerJoin(
     return socket.disconnect();
   }
 
-  // Check if player with same name already exists in room (refresh/rejoin scenario)
-  const existingPlayerIndex = room.players.findIndex(
-    (p) => p.name === playerData.name
-  );
+  // Get player token from auth
+  const auth = socket.handshake.auth as { playerToken?: string };
+  const playerToken = auth?.playerToken;
+
+  // Check if player with same token already exists (reliable reconnection detection)
+  // Fallback to name matching if no token (legacy support)
+  let existingPlayerIndex = -1;
+  
+  if (playerToken) {
+    // Primary: Match by playerToken (most reliable)
+    existingPlayerIndex = room.players.findIndex(
+      (p) => p.playerToken === playerToken
+    );
+    logger.info("Checking for existing player by token", {
+      roomId: room.roomId,
+      playerToken,
+      foundPlayer: existingPlayerIndex !== -1
+    });
+  }
+  
+  if (existingPlayerIndex === -1) {
+    // Fallback: Match by name (less reliable, for legacy support)
+    existingPlayerIndex = room.players.findIndex(
+      (p) => p.name === playerData.name
+    );
+    if (existingPlayerIndex !== -1) {
+      logger.info("Found player by name (no token match)", {
+        roomId: room.roomId,
+        playerName: playerData.name
+      });
+    }
+  }
   
   let wasHost = false;
   let isReconnection = false;
@@ -655,18 +683,35 @@ export async function handleNewPlayerJoin(
     
     // Check if this is a reconnection (same player, different socket)
     // vs. a name collision (different player, same name)
-    const timeSinceLastSeen = Date.now() - (existingPlayer.guessedAt?.getTime() || Date.now());
-    isReconnection = timeSinceLastSeen < 10000; // Within last minute = likely reconnection
-    
-    logger.info("Player with same name found in room", {
-      roomId: room.roomId,
-      playerName: playerData.name,
-      oldSocketId: existingPlayer.playerId,
-      newSocketId: socket.id,
-      wasHost,
-      isReconnection,
-      timeSinceLastSeen
-    });
+    // If we matched by token, it's ALWAYS a reconnection
+    if (playerToken && existingPlayer.playerToken === playerToken) {
+      // Token match = definitive reconnection
+      isReconnection = true;
+      logger.info("Reconnection detected via playerToken match", {
+        roomId: room.roomId,
+        playerName: playerData.name,
+        playerToken,
+        oldSocketId: existingPlayer.playerId,
+        newSocketId: socket.id
+      });
+    } else {
+      // Name match without token - check if it's a recent disconnect (within 60 seconds)
+      const timeSinceLastSeen = existingPlayer.lastSeenAt 
+        ? Date.now() - existingPlayer.lastSeenAt.getTime()
+        : Infinity;
+      isReconnection = timeSinceLastSeen < 60000; // 60 seconds grace period
+      
+      logger.info("Player with same name found (no token match)", {
+        roomId: room.roomId,
+        playerName: playerData.name,
+        oldSocketId: existingPlayer.playerId,
+        newSocketId: socket.id,
+        wasHost,
+        isReconnection,
+        timeSinceLastSeen,
+        hasToken: !!playerToken
+      });
+    }
     
     // If they were the current drawer, end the round
     const currentPlayer = room.players[room.gameState.currentPlayer];
@@ -717,8 +762,10 @@ export async function handleNewPlayerJoin(
       ...playerData,
       score: preservedScore,
       playerId: socket.id,
+      playerToken: playerToken, // Store token for future reconnection detection
       guessed: false,
       guessedAt: null,
+      lastSeenAt: new Date(), // Track activity for reconnection timeout
     };
 
     room.players.push(newPlayer);
@@ -728,8 +775,10 @@ export async function handleNewPlayerJoin(
       ...playerData,
       score: 0,
       playerId: socket.id,
+      playerToken: playerToken, // Store token for future reconnection detection
       guessed: false,
       guessedAt: null,
+      lastSeenAt: new Date(), // Track activity for reconnection timeout
     };
 
     room.players.push(newPlayer);
