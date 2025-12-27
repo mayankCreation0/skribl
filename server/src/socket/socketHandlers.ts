@@ -28,7 +28,16 @@ import {
 import { extendRoomTTL } from "../utils/redis";
 import { GameMetrics } from "../utils/metrics";
 import { AntiCheat } from "../utils/antiCheat";
-import { storeReconnectionData, handleReconnection } from "../utils/reconnection";
+import { 
+  storeReconnectionData, 
+  handleReconnection, 
+  getReconnectionData 
+} from "../utils/reconnection";
+import { 
+  checkExistingSession, 
+  registerSession, 
+  removeSession 
+} from "../utils/sessionManager";
 
 // Rate limiting per socket
 const socketRateLimits = new Map<string, { count: number; resetTime: number }>();
@@ -92,8 +101,9 @@ setInterval(() => {
 }, 60000); // Clean every minute
 
 export function setupSocket(io: Server) {
-  io.on(GameEvent.CONNECT, (socket: Socket) => {
+  io.on(GameEvent.CONNECT, async (socket: Socket) => {
     const clientIP = socket.handshake.address;
+    const auth = socket.handshake.auth as { playerToken?: string };
     
     // Check if IP is banned
     if (AntiCheat.isIPBanned(clientIP)) {
@@ -103,7 +113,28 @@ export function setupSocket(io: Server) {
       return;
     }
 
-    logger.info("User connected", { socketId: socket.id, ip: clientIP });
+    logger.info("User connected", { 
+      socketId: socket.id, 
+      ip: clientIP,
+      hasPlayerToken: !!auth?.playerToken 
+    });
+    
+    // Check for reconnection attempt
+    if (auth?.playerToken) {
+      const reconnectionData = await getReconnectionData(auth.playerToken);
+      
+      if (reconnectionData) {
+        // Attempt automatic reconnection
+        const success = await handleReconnection(socket, reconnectionData.playerData.playerId, io);
+        if (success) {
+          logger.info("Auto-reconnection successful", { 
+            socketId: socket.id,
+            playerToken: auth.playerToken 
+          });
+          // Socket is now reconnected, continue with normal handlers
+        }
+      }
+    }
 
     // Rate limit middleware - EXEMPT DRAW events from rate limiting
     socket.use((packet, next) => {
@@ -167,6 +198,16 @@ export function setupSocket(io: Server) {
 
           // Proceed with join
           if (!roomId) {
+            // User is explicitly creating a new room, clear old reconnection data
+            if (auth?.playerToken) {
+              const { clearReconnectionData } = await import("../utils/reconnection");
+              await clearReconnectionData(auth.playerToken);
+              logger.info("Cleared reconnection data for new room creation", { 
+                socketId: socket.id,
+                playerToken: auth.playerToken 
+              });
+            }
+            
             await handleNewRoom(
               io,
               socket,
@@ -182,6 +223,14 @@ export function setupSocket(io: Server) {
               playerValidation.data,
               langValidation.data
             );
+          }
+          
+          // Register session after successful join
+          if (auth?.playerToken) {
+            const room = await getRoomFromSocket(socket);
+            if (room) {
+              registerSession(auth.playerToken, socket.id, room.roomId);
+            }
           }
         } catch (error) {
           logger.error("Error in JOIN_ROOM", { socketId: socket.id, error });
@@ -334,6 +383,10 @@ export function setupSocket(io: Server) {
       try {
         if (typeof word !== "string" || !word.trim()) {
           socket.emit("error", "Invalid word selection");
+          logger.warn("Invalid word selection - empty or not string", { 
+            socketId: socket.id,
+            word 
+          });
           return;
         }
 
@@ -343,9 +396,37 @@ export function setupSocket(io: Server) {
           return;
         }
 
+        // Verify it's the current player's turn
+        const currentPlayer = room.players[room.gameState.currentPlayer];
+        if (!currentPlayer || currentPlayer.playerId !== socket.id) {
+          socket.emit("error", "It's not your turn to select a word");
+          logger.warn("Word selection attempted by non-current player", {
+            socketId: socket.id,
+            currentPlayerId: currentPlayer?.playerId
+          });
+          return;
+        }
+
+        // Verify word hasn't already been selected
+        if (room.gameState.word && room.gameState.word !== "") {
+          logger.warn("Word already selected for this round", { 
+            roomId: room.roomId,
+            existingWord: room.gameState.word 
+          });
+          return;
+        }
+
+        logger.info("Word selected by player", { 
+          roomId: room.roomId,
+          playerId: socket.id,
+          playerName: currentPlayer.name,
+          word 
+        });
+
         await wordSelected(room.roomId, word, io);
       } catch (error) {
         logger.error("Error in WORD_SELECT", { socketId: socket.id, error });
+        socket.emit("error", "Failed to select word");
       }
     });
 
@@ -380,6 +461,8 @@ export function setupSocket(io: Server) {
     // DISCONNECT
     socket.on(GameEvent.DISCONNECT, async () => {
       try {
+        const auth = socket.handshake.auth as { playerToken?: string };
+        
         logger.info("User disconnected", { socketId: socket.id });
 
         // Get room before handling player left
@@ -389,12 +472,35 @@ export function setupSocket(io: Server) {
         // Store reconnection data if player was in a game
         if (room && player) {
           await storeReconnectionData(socket, room, player);
+          
+          // Don't immediately remove player - give grace period
+          // Broadcast "player disconnected" instead of "player left"
+          socket.to(room.roomId).emit("player_disconnected", {
+            playerName: player.name,
+            playerId: socket.id,
+          });
+          
+          // Set timeout to actually remove player if they don't reconnect
+          setTimeout(async () => {
+            // Check if player reconnected
+            const currentRoom = await getRoomFromSocket(socket);
+            if (!currentRoom) {
+              // Player didn't reconnect, remove them
+              await handlePlayerLeft(socket, io);
+            }
+          }, 60 * 1000); // 60 second grace period
+        } else {
+          // Not in a game, remove immediately
+          await handlePlayerLeft(socket, io);
+        }
+
+        // Remove session
+        if (auth?.playerToken) {
+          removeSession(auth.playerToken);
         }
 
         // Track disconnect for anti-cheat
         AntiCheat.trackDisconnect(socket.id);
-
-        await handlePlayerLeft(socket, io);
         
         // Clean up rate limits
         socketRateLimits.delete(socket.id);

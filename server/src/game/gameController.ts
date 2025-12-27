@@ -11,16 +11,39 @@ import {
 import { getRedisRoom as gR } from "../utils/redis";
 import { DEFAULT_GAME_SETTINGS } from "../constants";
 
+// Generate 6-character room ID using base36 (0-9, a-z lowercase)
 export function generateRoomId() {
-  return String("xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx").replace(
-    /[xy]/g,
-    (character) => {
-      const random = (Math.random() * 16) | 0;
-      const value = character === "x" ? random : (random & 0x3) | 0x8;
+  const chars = '0123456789abcdefghijklmnopqrstuvwxyz';
+  let roomId = '';
+  
+  // Generate 6 random characters
+  for (let i = 0; i < 6; i++) {
+    const randomIndex = Math.floor(Math.random() * chars.length);
+    roomId += chars[randomIndex];
+  }
+  
+  return roomId;
+}
 
-      return value.toString(16);
+// Check if room ID already exists to prevent collisions
+export async function generateUniqueRoomId(): Promise<string> {
+  const { getRedisRoom } = await import("../utils/redis");
+  let roomId = generateRoomId();
+  let attempts = 0;
+  const maxAttempts = 10;
+  
+  // Retry if collision detected (extremely rare)
+  while (attempts < maxAttempts) {
+    const existingRoom = await getRedisRoom(roomId);
+    if (!existingRoom) {
+      return roomId;
     }
-  );
+    roomId = generateRoomId();
+    attempts++;
+  }
+  
+  // Fallback to timestamp-based if all attempts fail
+  return Date.now().toString(36).slice(-6);
 }
 
 export async function generateEmptyRoom(
@@ -28,7 +51,7 @@ export async function generateEmptyRoom(
   isPrivate: boolean = false,
   language: Languages = Languages.en
 ) {
-  const roomId = generateRoomId();
+  const roomId = await generateUniqueRoomId();
 
   const room: Room = {
     roomId,

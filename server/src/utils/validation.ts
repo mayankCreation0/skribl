@@ -62,11 +62,10 @@ export const guessSchema = z
   .max(100, "Guess too long")
   .transform((val) => validator.escape(val)); // Escape HTML
 
-// Room ID validation
+// Room ID validation - 6-character base36 format
 export const roomIdSchema = z
   .string()
-  .uuid("Invalid room ID format")
-  .or(z.string().regex(/^[a-f0-9-]{36}$/i, "Invalid room ID format"));
+  .regex(/^[0-9a-z]{6}$/, "Room ID must be 6 lowercase alphanumeric characters");
 
 // Language validation
 export const languageSchema = z.nativeEnum(Languages);

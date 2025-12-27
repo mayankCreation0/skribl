@@ -1,25 +1,21 @@
-import { Socket, Server } from "socket.io";
+import { Server, Socket } from "socket.io";
+import { Player, Room, RoomState } from "../types";
 import { redisClient } from "./redis";
 import { logger } from "../config/logger";
-import { Player, Room } from "../types";
-import { getRedisRoom, setRedisRoom } from "./redis";
 
-/**
- * Player reconnection management
- */
-
+// Reconnection data stored in Redis with TTL
 interface ReconnectionData {
-  playerId: string;
   roomId: string;
   playerData: Player;
   disconnectedAt: number;
+  wasHost: boolean;
 }
 
-const RECONNECTION_WINDOW = 5 * 60 * 1000; // 5 minutes
-const RECONNECTION_PREFIX = "reconnect:";
+const RECONNECTION_TTL = 60; // 60 seconds grace period
+const RECONNECTION_PREFIX = "reconnection:";
 
 /**
- * Store player reconnection data
+ * Store reconnection data when player disconnects
  */
 export async function storeReconnectionData(
   socket: Socket,
@@ -27,55 +23,31 @@ export async function storeReconnectionData(
   player: Player
 ): Promise<void> {
   try {
+    const auth = socket.handshake.auth as { playerToken?: string };
+    const playerToken = auth?.playerToken;
+    
+    if (!playerToken) {
+      logger.warn("No player token for reconnection", { socketId: socket.id });
+      return;
+    }
+
     const reconnectionData: ReconnectionData = {
-      playerId: socket.id,
       roomId: room.roomId,
       playerData: player,
       disconnectedAt: Date.now(),
+      wasHost: room.creator === socket.id,
     };
 
-    const key = `${RECONNECTION_PREFIX}${socket.id}`;
-    await redisClient.setex(
-      key,
-      Math.floor(RECONNECTION_WINDOW / 1000),
-      JSON.stringify(reconnectionData)
-    );
-
-    logger.info("Reconnection data stored", {
-      socketId: socket.id,
+    const key = `${RECONNECTION_PREFIX}${playerToken}`;
+    await redisClient.setex(key, RECONNECTION_TTL, JSON.stringify(reconnectionData));
+    
+    logger.info("Stored reconnection data", { 
+      playerToken, 
       roomId: room.roomId,
+      playerName: player.name 
     });
   } catch (error) {
-    logger.error("Failed to store reconnection data", { error });
-  }
-}
-
-/**
- * Get player reconnection data
- */
-export async function getReconnectionData(
-  socketId: string
-): Promise<ReconnectionData | null> {
-  try {
-    const key = `${RECONNECTION_PREFIX}${socketId}`;
-    const data = await redisClient.get(key);
-
-    if (!data) {
-      return null;
-    }
-
-    const reconnectionData: ReconnectionData = JSON.parse(data);
-
-    // Check if reconnection window has expired
-    if (Date.now() - reconnectionData.disconnectedAt > RECONNECTION_WINDOW) {
-      await redisClient.del(key);
-      return null;
-    }
-
-    return reconnectionData;
-  } catch (error) {
-    logger.error("Failed to get reconnection data", { error });
-    return null;
+    logger.error("Error storing reconnection data", { error });
   }
 }
 
@@ -83,74 +55,107 @@ export async function getReconnectionData(
  * Handle player reconnection
  */
 export async function handleReconnection(
-  newSocket: Socket,
+  socket: Socket,
   oldSocketId: string,
   io: Server
 ): Promise<boolean> {
   try {
-    const reconnectionData = await getReconnectionData(oldSocketId);
-
-    if (!reconnectionData) {
+    const auth = socket.handshake.auth as { playerToken?: string };
+    const playerToken = auth?.playerToken;
+    
+    if (!playerToken) {
+      logger.warn("No player token for reconnection", { socketId: socket.id });
       return false;
     }
 
+    // Get reconnection data
+    const key = `${RECONNECTION_PREFIX}${playerToken}`;
+    const dataStr = await redisClient.get(key);
+    
+    if (!dataStr) {
+      logger.info("No reconnection data found", { playerToken });
+      return false;
+    }
+
+    const reconnectionData: ReconnectionData = JSON.parse(dataStr);
+    
+    // Check if grace period expired
+    const timeSinceDisconnect = Date.now() - reconnectionData.disconnectedAt;
+    if (timeSinceDisconnect > RECONNECTION_TTL * 1000) {
+      logger.info("Reconnection grace period expired", { playerToken });
+      await redisClient.del(key);
+      return false;
+    }
+
+    // Get room from Redis
+    const { getRedisRoom, setRedisRoom } = await import("./redis");
     const room = await getRedisRoom(reconnectionData.roomId);
-
+    
     if (!room) {
-      logger.warn("Room not found for reconnection", {
-        roomId: reconnectionData.roomId,
-      });
-      await clearReconnectionData(oldSocketId);
+      logger.info("Room no longer exists", { roomId: reconnectionData.roomId });
+      await redisClient.del(key);
       return false;
     }
 
-    // Find the player in the room
+    // Find player in room
     const playerIndex = room.players.findIndex(
-      (p) => p.playerId === reconnectionData.playerId
+      (p) => p.playerId === oldSocketId
     );
 
     if (playerIndex === -1) {
-      logger.warn("Player not found in room for reconnection", {
-        playerId: reconnectionData.playerId,
-        roomId: reconnectionData.roomId,
+      logger.info("Player no longer in room", { 
+        oldSocketId,
+        roomId: room.roomId 
       });
-      await clearReconnectionData(oldSocketId);
+      await redisClient.del(key);
       return false;
     }
 
-    // Update player ID to new socket
-    room.players[playerIndex].playerId = newSocket.id;
+    // Update player's socket ID
+    room.players[playerIndex].playerId = socket.id;
+    
+    // Update creator if they were host
+    if (room.creator === oldSocketId) {
+      room.creator = socket.id;
+    }
 
-    // Update room in Redis
     await setRedisRoom(room.roomId, room);
 
-    // Join the room
-    await newSocket.join(room.roomId);
+    // Join socket to room
+    socket.join(room.roomId);
+    (socket as any).currentRoomId = room.roomId;
 
-    // Notify the player of successful reconnection
-    newSocket.emit("reconnected", {
+    // Notify player of successful reconnection
+    socket.emit("reconnected", {
       room,
-      message: "Successfully reconnected to your game!",
+      message: "Successfully reconnected!",
     });
+    
+    // If game is in progress, send proper game state
+    if (room.gameState.roomState !== RoomState.NOT_STARTED) {
+      const { handleInBetweenJoin } = await import("../game/roomController");
+      await handleInBetweenJoin(room.roomId, socket, io);
+    }
 
     // Notify other players
-    newSocket.to(room.roomId).emit("player_reconnected", {
-      player: room.players[playerIndex],
-      message: `${room.players[playerIndex].name} reconnected!`,
+    socket.to(room.roomId).emit("player_reconnected", {
+      playerName: room.players[playerIndex].name,
+      playerId: socket.id,
     });
 
-    // Clear reconnection data
-    await clearReconnectionData(oldSocketId);
+    // Clean up reconnection data
+    await redisClient.del(key);
 
     logger.info("Player reconnected successfully", {
+      playerToken,
       oldSocketId,
-      newSocketId: newSocket.id,
+      newSocketId: socket.id,
       roomId: room.roomId,
     });
 
     return true;
   } catch (error) {
-    logger.error("Failed to handle reconnection", { error });
+    logger.error("Error handling reconnection", { error });
     return false;
   }
 }
@@ -158,73 +163,30 @@ export async function handleReconnection(
 /**
  * Clear reconnection data
  */
-export async function clearReconnectionData(socketId: string): Promise<void> {
+export async function clearReconnectionData(playerToken: string): Promise<void> {
   try {
-    const key = `${RECONNECTION_PREFIX}${socketId}`;
+    const key = `${RECONNECTION_PREFIX}${playerToken}`;
     await redisClient.del(key);
   } catch (error) {
-    logger.error("Failed to clear reconnection data", { error });
+    logger.error("Error clearing reconnection data", { error });
   }
 }
 
 /**
- * Check if reconnection is available
+ * Get reconnection data
  */
-export async function isReconnectionAvailable(
-  socketId: string
-): Promise<boolean> {
-  const data = await getReconnectionData(socketId);
-  return data !== null;
-}
-
-/**
- * Clean up expired reconnection data
- */
-export async function cleanupExpiredReconnections(): Promise<number> {
+export async function getReconnectionData(
+  playerToken: string
+): Promise<ReconnectionData | null> {
   try {
-    let cleaned = 0;
-    let cursor = "0";
-
-    do {
-      const result = await redisClient.scan(
-        cursor,
-        "MATCH",
-        `${RECONNECTION_PREFIX}*`,
-        "COUNT",
-        100
-      );
-
-      cursor = result[0];
-      const keys = result[1];
-
-      for (const key of keys) {
-        const data = await redisClient.get(key);
-        if (data) {
-          const reconnectionData: ReconnectionData = JSON.parse(data);
-          if (
-            Date.now() - reconnectionData.disconnectedAt >
-            RECONNECTION_WINDOW
-          ) {
-            await redisClient.del(key);
-            cleaned++;
-          }
-        }
-      }
-    } while (cursor !== "0");
-
-    if (cleaned > 0) {
-      logger.info("Expired reconnection data cleaned", { count: cleaned });
-    }
-
-    return cleaned;
+    const key = `${RECONNECTION_PREFIX}${playerToken}`;
+    const dataStr = await redisClient.get(key);
+    
+    if (!dataStr) return null;
+    
+    return JSON.parse(dataStr);
   } catch (error) {
-    logger.error("Failed to cleanup reconnection data", { error });
-    return 0;
+    logger.error("Error getting reconnection data", { error });
+    return null;
   }
 }
-
-// Periodic cleanup
-setInterval(() => {
-  cleanupExpiredReconnections();
-}, 5 * 60 * 1000); // Run every 5 minutes
-
