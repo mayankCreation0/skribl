@@ -8,3 +8,5 @@ npm-debug.log*
 .env
 .env.local
 .env.*.local
+
+node_modules# Deployment trigger - Sat Dec 27 13:28:16 IST 2025
