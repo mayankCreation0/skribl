@@ -646,15 +646,17 @@ export async function handleNewPlayerJoin(
   let wasHost = false;
   let isReconnection = false;
   let newPlayer: Player; // Declare player outside if/else blocks
+  let oldSocketId: string | undefined; // Store old socket ID for logging
   
   if (existingPlayerIndex !== -1) {
     const existingPlayer = room.players[existingPlayerIndex];
     wasHost = room.creator === existingPlayer.playerId;
+    oldSocketId = existingPlayer.playerId; // Save for later logging
     
     // Check if this is a reconnection (same player, different socket)
     // vs. a name collision (different player, same name)
     const timeSinceLastSeen = Date.now() - (existingPlayer.guessedAt?.getTime() || Date.now());
-    isReconnection = timeSinceLastSeen < 60000; // Within last minute = likely reconnection
+    isReconnection = timeSinceLastSeen < 10000; // Within last minute = likely reconnection
     
     logger.info("Player with same name found in room", {
       roomId: room.roomId,
@@ -708,13 +710,6 @@ export async function handleNewPlayerJoin(
     // Only emit PLAYER_LEFT if this is NOT a reconnection
     if (!isReconnection) {
       io.to(room.roomId).emit(GameEvent.PLAYER_LEFT, existingPlayer);
-    } else {
-      // Emit reconnection event instead
-      io.to(room.roomId).emit("player_reconnected", {
-        playerName: existingPlayer.name,
-        oldPlayerId: existingPlayer.playerId,
-        newPlayerId: socket.id,
-      });
     }
     
     // Create new player with preserved score
@@ -745,17 +740,37 @@ export async function handleNewPlayerJoin(
   // Send the room state to the joining player
   socket.emit(GameEvent.JOINED_ROOM, room);
   
-  // Broadcast to ALL players in the room (including the one who just joined)
-  // This ensures everyone sees the new player list
-  logger.info("Broadcasting PLAYER_JOINED event", {
-    roomId: room.roomId,
-    newPlayerName: newPlayer.name,
-    newPlayerId: newPlayer.playerId,
-    totalPlayers: room.players.length,
-    socketsInRoom: Array.from(io.sockets.adapter.rooms.get(roomId) || []).length
-  });
-  
-  io.to(room.roomId).emit(GameEvent.PLAYER_JOINED, newPlayer);
+  if (isReconnection) {
+    // For reconnections, broadcast the updated room state to ALL players
+    // This prevents duplicate players by giving everyone the authoritative state
+    logger.info("Broadcasting room state update for reconnection", {
+      roomId: room.roomId,
+      playerName: newPlayer.name,
+      oldSocketId: oldSocketId || 'unknown',
+      newSocketId: newPlayer.playerId,
+      totalPlayers: room.players.length
+    });
+    
+    // Send full room state to all other players (not the reconnecting one)
+    socket.to(room.roomId).emit(GameEvent.JOINED_ROOM, room);
+    
+    // Emit notification event for UI feedback
+    io.to(room.roomId).emit("player_reconnected", {
+      playerName: newPlayer.name,
+      playerId: newPlayer.playerId,
+    });
+  } else {
+    // For new joins, broadcast PLAYER_JOINED event
+    logger.info("Broadcasting PLAYER_JOINED event", {
+      roomId: room.roomId,
+      newPlayerName: newPlayer.name,
+      newPlayerId: newPlayer.playerId,
+      totalPlayers: room.players.length,
+      socketsInRoom: Array.from(io.sockets.adapter.rooms.get(roomId) || []).length
+    });
+    
+    io.to(room.roomId).emit(GameEvent.PLAYER_JOINED, newPlayer);
+  }
 
   // Track metrics
   GameMetrics.trackPlayerJoined();

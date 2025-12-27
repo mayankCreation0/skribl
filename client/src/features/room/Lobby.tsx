@@ -91,6 +91,18 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
       });
     };
 
+    const handleRoomUpdate = (updatedRoom: Room) => {
+      console.log('🔄 Room state update received in Lobby (for reconnection):', {
+        roomId: updatedRoom.roomId,
+        playersCount: updatedRoom.players.length,
+        players: updatedRoom.players.map(p => ({ name: p.name, id: p.playerId }))
+      });
+      
+      // Replace the entire room state with the authoritative version from server
+      // This prevents duplicates by syncing everyone to the same state
+      setRoom(updatedRoom);
+    };
+
     const handleSettingsUpdated = (setting: keyof RoomSettings, value: string | number | boolean | string[]) => {
       console.log('Settings updated:', setting, value);
       setRoom((prevRoom) => ({
@@ -104,11 +116,13 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
 
     socket.on(GameEvent.PLAYER_JOINED, handlePlayerJoined);
     socket.on(GameEvent.PLAYER_LEFT, handlePlayerLeft);
+    socket.on(GameEvent.JOINED_ROOM, handleRoomUpdate); // Handle room state updates for reconnections
     socket.on(GameEvent.SETTINGS_CHANGED, handleSettingsUpdated);
 
     return () => {
       socket.off(GameEvent.PLAYER_JOINED, handlePlayerJoined);
       socket.off(GameEvent.PLAYER_LEFT, handlePlayerLeft);
+      socket.off(GameEvent.JOINED_ROOM, handleRoomUpdate);
       socket.off(GameEvent.SETTINGS_CHANGED, handleSettingsUpdated);
     };
   }, [toast, socketId]);
