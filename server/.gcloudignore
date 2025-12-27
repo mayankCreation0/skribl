@@ -19,6 +19,7 @@ logs/
 **/*.spec.ts
 jest.config.js
 tsconfig.json
+coverage/
 
 # Development files
 docker-compose.yml
