@@ -1,6 +1,9 @@
 import io from "socket.io-client";
 import { getPlayerToken } from "../utils/playerStorage";
-export const socket = io(import.meta.env.VITE_SERVER_URL, {
+
+const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:8000';
+
+export const socket = io(SERVER_URL, {
   autoConnect: false,
   auth: (cb) => {
     // Send player token with connection for reconnection support
@@ -9,3 +12,6 @@ export const socket = io(import.meta.env.VITE_SERVER_URL, {
     });
   },
 });
+
+// Log the server URL being used
+console.log('🔌 Socket configured for:', SERVER_URL);
