@@ -6,6 +6,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Crown, Pencil, Check } from 'lucide-react'
 import { cn, getInitials } from '@/utils/utils'
 import { motion, AnimatePresence } from 'framer-motion'
+import { getAvatarUrl, getAvatarForPlayer } from '@/utils/avatarUtils'
 
 interface PlayerCardProps {
   player: Player
@@ -24,6 +25,10 @@ function PlayerCard({ player, isHost, isDrawing, rank }: PlayerCardProps) {
   ]
   
   const avatarColor = colors[player.appearance[0] % colors.length]
+  
+  // Get avatar URL - use player's avatarId if available, otherwise generate from playerId
+  const avatarId = player.avatarId || getAvatarForPlayer(player.playerId)
+  const avatarUrl = getAvatarUrl(avatarId)
 
   return (
     <motion.div
@@ -53,8 +58,22 @@ function PlayerCard({ player, isHost, isDrawing, rank }: PlayerCardProps) {
       <div className="flex items-center gap-3">
         {/* Avatar */}
         <div className="relative">
-          <Avatar className={cn("h-12 w-12 border-2 border-background", avatarColor)}>
-            <AvatarFallback className={avatarColor}>
+          <Avatar className={cn("h-12 w-12 border-2 border-background")}>
+            <img 
+              src={avatarUrl} 
+              alt={player.name}
+              className="w-full h-full object-cover"
+              onError={(e) => {
+                // Fallback to colored initials if avatar fails to load
+                const target = e.currentTarget as HTMLImageElement;
+                target.style.display = 'none';
+                const fallback = target.parentElement?.querySelector('.avatar-fallback');
+                if (fallback) {
+                  (fallback as HTMLElement).style.display = 'flex';
+                }
+              }}
+            />
+            <AvatarFallback className={cn(avatarColor, "avatar-fallback")}>
               <span className="text-white font-bold">
                 {getInitials(player.name)}
               </span>

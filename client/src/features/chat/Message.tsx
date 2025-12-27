@@ -48,8 +48,8 @@ export const Message = ({ message }: { message: IMessage }) => {
     case MessageType.WordGuessed:
       bgClass = "bg-neutral-100";
       content = (
-        <span className="text-success-main">
-          <b>{message.sender}</b> has guessed the word
+        <span className="text-green-600 dark:text-green-400 font-bold bg-green-100 dark:bg-green-900/30 px-2 py-0.5 rounded-full inline-block shadow-sm">
+          <b>{message.sender}</b> has guessed the word!
         </span>
       );
       break;

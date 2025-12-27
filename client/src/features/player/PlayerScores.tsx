@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { GameEvent, Player, Room } from "../../types";
-import { socket } from "../../services/socket-handler";
+import { socket } from "../../services/socket";
 import { useRoom } from "../../context/RoomContext";
 import { AnimatePresence } from "framer-motion";
 import { motion } from "framer-motion";

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { socket } from '@/services/socket-handler'
+import { socket } from '@/services/socket'
 import { GameEvent } from '@/types'
 import { cn } from '@/utils/utils'
 import {

@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { socket } from "../../../services/socket-handler";
+import { socket } from "../../../services/socket";
 import { GameEvent } from "../../../types";
 import playerGuessAudio from "../../../assets/sounds/playerGuess.wav";
 import joinAudio from "../../../assets/sounds/playerJoin.wav";

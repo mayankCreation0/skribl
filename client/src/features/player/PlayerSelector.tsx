@@ -1,29 +1,50 @@
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 
-const CustomizableCharacter = () => {
+interface PlayerSelectorProps {
+  appearance?: [number, number, number];
+  onChange?: (appearance: [number, number, number]) => void;
+}
+
+const CustomizableCharacter = ({ appearance = [0, 0, 0], onChange }: PlayerSelectorProps) => {
   // Define options for each customizable part
   const eyeOptions = ["◕◕", "••", "««", "XX", "OO"];
   const mouthOptions = ["O", "‿", "—", "∆", "D"];
   const bodyOptions = ["◓", "◒", "◙", "◐", "○"];
 
   // State for currently selected options
-  const [currentEye, setCurrentEye] = useState(0);
-  const [currentMouth, setCurrentMouth] = useState(0);
-  const [currentBody, setCurrentBody] = useState(0);
+  const [currentEye, setCurrentEye] = useState(appearance[0]);
+  const [currentMouth, setCurrentMouth] = useState(appearance[1]);
+  const [currentBody, setCurrentBody] = useState(appearance[2]);
+
+  // Notify parent of changes (only when values actually change)
+  useEffect(() => {
+    // Only call onChange if values differ from initial appearance
+    if (
+      currentEye !== appearance[0] ||
+      currentMouth !== appearance[1] ||
+      currentBody !== appearance[2]
+    ) {
+      onChange?.([currentEye, currentMouth, currentBody]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentEye, currentMouth, currentBody]);
 
   // Handlers for changing options
-  const changeOption = (
-    setter: (number: number) => void,
-    current: number,
-    options: string[],
-    direction: string
-  ) => {
-    if (direction === "next") {
-      setter((current + 1) % options.length);
-    } else {
-      setter((current - 1 + options.length) % options.length);
-    }
-  };
+  const changeOption = useCallback(
+    (
+      setter: (value: number) => void,
+      current: number,
+      options: string[],
+      direction: string
+    ) => {
+      if (direction === "next") {
+        setter((current + 1) % options.length);
+      } else {
+        setter((current - 1 + options.length) % options.length);
+      }
+    },
+    []
+  );
 
   return (
     <div className="flex flex-col items-center ">

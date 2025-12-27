@@ -65,7 +65,8 @@ export const guessSchema = z
 // Room ID validation - 6-character base36 format
 export const roomIdSchema = z
   .string()
-  .regex(/^[0-9a-z]{6}$/, "Room ID must be 6 lowercase alphanumeric characters");
+  .regex(/^[0-9a-z]{6}$/i, "Room ID must be 6 alphanumeric characters")
+  .transform(val => val.toLowerCase()); // Normalize to lowercase
 
 // Language validation
 export const languageSchema = z.nativeEnum(Languages);

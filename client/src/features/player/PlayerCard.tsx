@@ -3,11 +3,12 @@ import { motion } from "framer-motion";
 import clsx from "clsx";
 import { useRoom } from "../../context/RoomContext";
 import { CrownIcon, VolumeXIcon } from "lucide-react";
-import { socket } from "../../services/socket-handler";
+import { socket } from "../../services/socket";
 import Dialog from "../../components/ui/Dialog";
 import { useState } from "react";
 import { Button } from "../../components/ui/button";
 import RoomLink from "../room/RoomLink";
+import { getAvatarUrl, getAvatarForPlayer } from "../../utils/avatarUtils";
 
 export default function PlayerCard({
   player,
@@ -21,6 +22,10 @@ export default function PlayerCard({
   const [isOpen, setIsOpen] = useState(false);
   const isPlayerSelf = player.playerId === socket.id;
   const isMuted = mutedPlayers.includes(player.playerId);
+  
+  // Get avatar URL - use player's avatarId if available, otherwise generate from playerId
+  const avatarId = player.avatarId || getAvatarForPlayer(player.playerId);
+  const avatarUrl = getAvatarUrl(avatarId);
 
   const handleVoteKick = () => {
     socket.emit(GameEvent.VOTE_KICK, player.playerId);
@@ -65,9 +70,13 @@ export default function PlayerCard({
         </div>
         <div className="absolute right-0 h-full z-10 flex items-center">
           <img
-            src={"/logo.png"}
+            src={avatarUrl}
             alt="avatar"
-            className="w-10 h-10 sm:h-20 sm:w-20"
+            className="w-10 h-10 sm:h-20 sm:w-20 object-cover"
+            onError={(e) => {
+              // Fallback to logo if avatar fails to load
+              e.currentTarget.src = "/logo.png";
+            }}
           />
         </div>
       </motion.div>
@@ -76,9 +85,13 @@ export default function PlayerCard({
         <div className="flex items-center justify-between gap-4">
           {/* Avatar */}
           <img
-            src={"/logo.png"}
+            src={avatarUrl}
             alt="Player Avatar"
-            className="w-32 h-32 rounded-full border border-neutral-300 dark:border-neutral-600"
+            className="w-32 h-32 rounded-full border border-neutral-300 dark:border-neutral-600 object-cover bg-gray-100 dark:bg-gray-800"
+            onError={(e) => {
+              // Fallback to logo if avatar fails to load
+              e.currentTarget.src = "/logo.png";
+            }}
           />
 
           {/* Buttons */}

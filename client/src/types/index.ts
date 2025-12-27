@@ -59,6 +59,7 @@ export interface Player extends PlayerData {
   guessed?: boolean;
   guessedAt?: Date | null;
   color?: string;
+  avatarId?: number; // Avatar ID (1-51) for Gartic-style avatars
 }
 
 export interface DrawData {

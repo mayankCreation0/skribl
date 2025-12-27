@@ -26,14 +26,12 @@ const Game = ({ room }: { room: Room }) => {
     <MessagesContext>
       <AudioManager />
       {isMobile ? (
-        // Mobile Layout - Resizable canvas and bottom panels
-        <div className="flex flex-col h-full w-full overflow-hidden">
-          {/* Top Bar with Timer, Round, Score, Pause */}
+        // Mobile Layout
+        <div className="flex flex-col h-full w-full overflow-hidden bg-gradient-to-br from-background via-background to-primary/5">
           <GameHeader />
-          
-          {/* Canvas Area - Dynamic height based on user preference */}
-          <div 
-            className="relative overflow-hidden min-h-0"
+
+          <div
+            className="relative overflow-hidden min-h-0 shadow-lg z-10"
             style={{ height: `${topHeight}%` }}
           >
             <GameCanvas room={room} />
@@ -41,23 +39,19 @@ const Game = ({ room }: { room: Room }) => {
             <ToastStack />
           </div>
 
-          {/* Resize Handle */}
-          <ResizeHandle 
+          <ResizeHandle
             onResizeStart={handleResizeStart}
             isResizing={isResizing}
           />
 
-          {/* Bottom Section: Chat and Rank side by side - Dynamic height */}
-          <div 
-            className="flex flex-row border-t border-border bg-background shrink-0 min-h-0"
+          <div
+            className="flex flex-row border-t border-white/10 bg-white/30 dark:bg-black/30 backdrop-blur-md shrink-0 min-h-0"
             style={{ height: `${100 - topHeight}%` }}
           >
-            {/* Chat Panel - Left */}
-            <div className="flex-1 border-r border-border overflow-hidden">
+            <div className="flex-1 border-r border-white/10 overflow-hidden">
               <Chat />
             </div>
-            
-            {/* Rank Panel - Right */}
+
             <div className="flex-1 overflow-hidden">
               <PlayerScores />
             </div>
@@ -65,20 +59,35 @@ const Game = ({ room }: { room: Room }) => {
         </div>
       ) : (
         // Desktop Layout
-        <div className="flex flex-row justify-center w-full h-full p-4">
-          <Logo />
-          <div className="flex-col">{!isMobile && <PlayerScores />}</div>
-          <div className="flex flex-col">
+        <div className="flex flex-row justify-center w-full h-full p-6 gap-6 max-w-[1600px] mx-auto animate-in fade-in duration-500">
+          {/* Left Sidebar: Logo & Players */}
+          <div className="flex flex-col w-64 gap-4 shrink-0">
+            <div className="flex justify-center mb-2">
+              <Logo />
+            </div>
+            <div className="flex-1 overflow-hidden bg-white/40 dark:bg-black/40 backdrop-blur-xl rounded-2xl border border-white/20 shadow-lg p-1">
+              <PlayerScores />
+            </div>
+          </div>
+
+          {/* Center: Header & Canvas */}
+          <div className="flex flex-col flex-1 min-w-0 max-w-4xl gap-4">
             <GameHeader />
-            <div className="relative overflow-hidden flex-1">
+            <div className="relative overflow-hidden flex-1 rounded-2xl shadow-2xl border border-white/20 bg-white/5 dark:bg-black/5">
               <GameCanvas room={room} />
               <OverlayContent />
               <ToastStack />
             </div>
           </div>
-          <div className="flex-col">
-            <GuessInput />
-            <Chat />
+
+          {/* Right Sidebar: Chat & Guess */}
+          <div className="flex flex-col w-80 gap-4 shrink-0">
+            <div className="bg-white/40 dark:bg-black/40 backdrop-blur-xl rounded-2xl border border-white/20 shadow-lg p-4">
+              <GuessInput />
+            </div>
+            <div className="flex-1 overflow-hidden bg-white/40 dark:bg-black/40 backdrop-blur-xl rounded-2xl border border-white/20 shadow-lg overflow-hidden flex flex-col">
+              <Chat />
+            </div>
           </div>
         </div>
       )}

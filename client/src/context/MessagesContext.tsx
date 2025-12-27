@@ -1,6 +1,6 @@
 import React, { createContext, useEffect, useState } from "react";
 import { EndTurnData, GameEvent, Player } from "../types";
-import { socket } from "../services/socket-handler";
+import { socket } from "../services/socket";
 import { IMessage, MessageType } from "../features/chat/Message";
 import { useRoom } from "./RoomContext";
 

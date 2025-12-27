@@ -1,212 +1,250 @@
 import { io, Socket } from 'socket.io-client'
-import { useSocketStore } from '@/store/socketStore'
-import { toast } from '@/hooks/use-toast'
+import { getPlayerToken } from '../utils/playerStorage'
 
+const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:8000'
+
+/**
+ * Centralized Socket.IO client with connection management
+ * Handles authentication, reconnection, and error recovery
+ */
 class SocketService {
   private socket: Socket | null = null
   private reconnectTimer: NodeJS.Timeout | null = null
-  private pingInterval: NodeJS.Timeout | null = null
   private messageQueue: Array<{ event: string; data: unknown }> = []
   private readonly MAX_RECONNECT_ATTEMPTS = 5
   private readonly RECONNECT_DELAY = 2000
-  private readonly PING_INTERVAL = 5000
+  private isInitialized = false
 
-  constructor() {
-    this.initialize()
-  }
+  /**
+   * Initialize socket connection with proper configuration
+   */
+  initialize() {
+    if (this.isInitialized) {
+      console.warn('Socket already initialized')
+      return this.socket
+    }
 
-  private initialize() {
-    const serverUrl = import.meta.env.VITE_SERVER_URL || 'http://localhost:8000'
-    
-    this.socket = io(serverUrl, {
-      autoConnect: false,
+    console.log('🔌 Initializing socket connection to:', SERVER_URL)
+
+    this.socket = io(SERVER_URL, {
+      autoConnect: true,
       reconnection: true,
       reconnectionDelay: this.RECONNECT_DELAY,
       reconnectionAttempts: this.MAX_RECONNECT_ATTEMPTS,
       timeout: 10000,
       transports: ['websocket', 'polling'],
+      auth: (cb) => {
+        // Send player token with connection for reconnection support
+        cb({
+          playerToken: getPlayerToken(),
+        })
+      },
     })
 
     this.setupEventHandlers()
+    this.isInitialized = true
+
+    return this.socket
   }
 
+  /**
+   * Set up connection event handlers
+   */
   private setupEventHandlers() {
     if (!this.socket) return
 
-    // Connection events
     this.socket.on('connect', () => {
       console.log('✅ Socket connected:', this.socket?.id)
-      useSocketStore.getState().setStatus('connected')
-      useSocketStore.getState().setError(null)
-      useSocketStore.getState().resetReconnectAttempts()
-      useSocketStore.getState().setLastConnectedAt(Date.now())
-      
-      this.startPing()
       this.flushMessageQueue()
-      
-      toast({
-        title: '🎮 Connected',
-        description: 'Ready to play!',
-        variant: 'default',
-      })
     })
 
     this.socket.on('disconnect', (reason) => {
       console.log('❌ Socket disconnected:', reason)
-      useSocketStore.getState().setStatus('disconnected')
-      this.stopPing()
       
+      // If server disconnected us, attempt manual reconnection
       if (reason === 'io server disconnect') {
-        // Server disconnected the socket, need to reconnect manually
-        this.reconnect()
+        this.scheduleReconnect()
       }
     })
 
     this.socket.on('connect_error', (error) => {
-      console.error('Connection error:', error)
-      useSocketStore.getState().setStatus('error')
-      useSocketStore.getState().setError(error.message)
-      useSocketStore.getState().incrementReconnectAttempts()
-      
-      const attempts = useSocketStore.getState().reconnectAttempts
-      if (attempts >= this.MAX_RECONNECT_ATTEMPTS) {
-        toast({
-          title: '❌ Connection Failed',
-          description: 'Unable to connect to server. Please check your internet.',
-          variant: 'destructive',
-        })
-      }
+      console.error('❌ Connection error:', error.message)
     })
 
     this.socket.on('reconnect_attempt', (attemptNumber) => {
-      console.log(`🔄 Reconnection attempt ${attemptNumber}`)
-      useSocketStore.getState().setStatus('reconnecting')
+      console.log(`🔄 Reconnection attempt ${attemptNumber}/${this.MAX_RECONNECT_ATTEMPTS}`)
     })
 
     this.socket.on('reconnect', (attemptNumber) => {
       console.log(`✅ Reconnected after ${attemptNumber} attempts`)
-      toast({
-        title: '🔄 Reconnected',
-        description: 'Back online!',
-        variant: 'default',
-      })
     })
 
     this.socket.on('reconnect_failed', () => {
-      console.error('❌ Reconnection failed')
-      useSocketStore.getState().setStatus('error')
-      toast({
-        title: '❌ Reconnection Failed',
-        description: 'Could not reconnect. Please refresh the page.',
-        variant: 'destructive',
-      })
+      console.error('❌ Reconnection failed after maximum attempts')
     })
 
-    // Error handling
     this.socket.on('error', (error: unknown) => {
-      console.error('Socket error:', error)
-      toast({
-        title: 'Error',
-        description: (error as Error).message || 'An error occurred',
-        variant: 'destructive',
-      })
-    })
-
-    // Pong response for latency
-    this.socket.on('pong', (latency: number) => {
-      useSocketStore.getState().setLatency(latency)
+      console.error('❌ Socket error:', error)
     })
   }
 
-  private startPing() {
-    this.pingInterval = setInterval(() => {
-      if (this.socket?.connected) {
-        const start = Date.now()
-        this.socket.emit('ping', () => {
-          const latency = Date.now() - start
-          useSocketStore.getState().setLatency(latency)
-        })
-      }
-    }, this.PING_INTERVAL)
-  }
-
-  private stopPing() {
-    if (this.pingInterval) {
-      clearInterval(this.pingInterval)
-      this.pingInterval = null
-    }
-  }
-
+  /**
+   * Flush queued messages after reconnection
+   */
   private flushMessageQueue() {
+    if (!this.socket?.connected) return
+
+    console.log(`📤 Flushing ${this.messageQueue.length} queued messages`)
+    
     while (this.messageQueue.length > 0) {
       const message = this.messageQueue.shift()
       if (message) {
-        this.emit(message.event, message.data)
+        this.socket.emit(message.event, message.data)
       }
     }
   }
 
+  /**
+   * Schedule reconnection attempt
+   */
+  private scheduleReconnect() {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer)
+    }
+
+    this.reconnectTimer = setTimeout(() => {
+      console.log('🔄 Attempting manual reconnection...')
+      this.socket?.connect()
+    }, this.RECONNECT_DELAY)
+  }
+
+  /**
+   * Manually connect socket
+   */
   connect() {
-    if (this.socket && !this.socket.connected) {
-      useSocketStore.getState().setStatus('connecting')
+    if (!this.socket) {
+      this.initialize()
+    } else if (!this.socket.connected) {
+      console.log('🔌 Connecting socket...')
       this.socket.connect()
     }
   }
 
+  /**
+   * Manually disconnect socket
+   */
   disconnect() {
     if (this.socket) {
+      console.log('🔌 Disconnecting socket...')
       this.socket.disconnect()
-      this.stopPing()
     }
-  }
 
-  reconnect() {
-    this.disconnect()
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer)
+      this.reconnectTimer = null
     }
-    
-    this.reconnectTimer = setTimeout(() => {
-      this.connect()
-    }, this.RECONNECT_DELAY)
   }
 
+  /**
+   * Emit event with automatic queueing if disconnected
+   */
   emit(event: string, data?: unknown) {
-    if (this.socket?.connected) {
+    if (!this.socket) {
+      console.warn('Socket not initialized. Call initialize() first.')
+      return
+    }
+
+    if (this.socket.connected) {
       this.socket.emit(event, data)
     } else {
-      // Queue message for later
+      // Queue message for later when reconnected
       this.messageQueue.push({ event, data })
-      console.warn(`Socket not connected. Message queued:`, event)
+      console.warn(`Socket not connected. Message queued: ${event}`)
     }
   }
 
+  /**
+   * Register event listener
+   */
   on(event: string, callback: (...args: unknown[]) => void) {
-    this.socket?.on(event, callback)
+    if (!this.socket) {
+      console.warn('Socket not initialized. Call initialize() first.')
+      return
+    }
+    this.socket.on(event, callback)
   }
 
+  /**
+   * Remove event listener
+   */
   off(event: string, callback?: (...args: unknown[]) => void) {
-    this.socket?.off(event, callback)
+    if (!this.socket) return
+    this.socket.off(event, callback)
   }
 
+  /**
+   * Register one-time event listener
+   */
   once(event: string, callback: (...args: unknown[]) => void) {
-    this.socket?.once(event, callback)
+    if (!this.socket) {
+      console.warn('Socket not initialized. Call initialize() first.')
+      return
+    }
+    this.socket.once(event, callback)
   }
 
+  /**
+   * Get socket ID
+   */
   get id(): string | undefined {
     return this.socket?.id
   }
 
+  /**
+   * Check if socket is connected
+   */
   get connected(): boolean {
     return this.socket?.connected || false
   }
 
+  /**
+   * Get underlying Socket.IO instance (use sparingly)
+   */
   getSocket(): Socket | null {
     return this.socket
+  }
+
+  /**
+   * Clean up and reset socket service
+   */
+  destroy() {
+    this.disconnect()
+    
+    if (this.socket) {
+      this.socket.removeAllListeners()
+      this.socket = null
+    }
+
+    this.messageQueue = []
+    this.isInitialized = false
+    
+    console.log('🧹 Socket service destroyed')
   }
 }
 
 // Export singleton instance
-export const socketService = new SocketService()
+const socketService = new SocketService()
+
+// Initialize immediately on import
+socketService.initialize()
+
+// Export as default for direct usage
+export const socket = socketService.getSocket()!
+
+// Export service for advanced use cases
+export { socketService }
+
+// Export default for backward compatibility
 export default socketService
+
 

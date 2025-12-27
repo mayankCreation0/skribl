@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { socket } from "../../services/socket-handler";
+import { socket } from "../../services/socket";
 import { GameEvent } from "../../types";
 
 export default function GuessInput() {

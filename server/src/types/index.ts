@@ -47,6 +47,7 @@ export interface GameState {
   hintLetters: GuessedLetters[];
   roomState: RoomState;
   timerStartedAt: Date;
+  isRoundEnding?: boolean; // Flag to prevent multiple simultaneous round endings
 }
 
 export interface GuessedLetters {

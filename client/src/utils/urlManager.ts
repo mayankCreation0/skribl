@@ -92,7 +92,7 @@ export async function shareInviteLink(): Promise<boolean> {
 export function isValidRoomId(roomId: string | null): boolean {
   if (!roomId) return false;
   
-  const roomIdRegex = /^[0-9a-z]{6}$/;
+  const roomIdRegex = /^[0-9a-z]{6}$/i; // Added 'i' flag for case-insensitive matching
   return roomIdRegex.test(roomId);
 }
 

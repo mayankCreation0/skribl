@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { socket } from "../../services/socket-handler";
+import { socket } from "../../services/socket";
 import { GameEvent } from "../../types";
 import { SendIcon } from "lucide-react";
 import { Button } from "../../components/ui/button";

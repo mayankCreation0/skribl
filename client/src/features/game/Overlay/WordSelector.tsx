@@ -1,4 +1,4 @@
-import { socket } from "../../../services/socket-handler";
+import { socket } from "../../../services/socket";
 import { GameEvent } from "../../../types";
 import { Button } from "../../../components/ui/button";
 import { useRoom } from "../../../context/RoomContext";
