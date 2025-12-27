@@ -48,7 +48,8 @@
     }
   ],
   "env": {
-    "NODE_ENV": "production"
+    "NODE_ENV": "production",
+    "VITE_SERVER_URL": "https://skrible-server-poghektm2a-uc.a.run.app"
   }
 }
 
