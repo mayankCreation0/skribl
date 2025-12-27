@@ -5,6 +5,7 @@ import { setupSocket } from "./socket/socketHandlers";
 import { setupCommandLine } from "./utils/commandline";
 import { config } from "./config/env";
 import { setupAdminRoutes } from "./routes/admin";
+import { logger } from "./config/logger";
 
 const app = express();
 const server = http.createServer(app);
@@ -43,6 +44,26 @@ setupSocket(io);
 setupCommandLine(io);
 
 const PORT = config.PORT;
-server.listen(PORT, "0.0.0.0", function () {
-  console.log(`listening on 0.0.0.0:${PORT}`);
+const HOST = "0.0.0.0";
+
+server.listen(PORT, HOST, function () {
+  logger.info(`Server listening on ${HOST}:${PORT}`);
+  console.log(`listening on ${HOST}:${PORT}`);
+});
+
+// Graceful shutdown
+process.on("SIGTERM", () => {
+  logger.info("SIGTERM received, closing server gracefully");
+  server.close(() => {
+    logger.info("Server closed");
+    process.exit(0);
+  });
+});
+
+process.on("SIGINT", () => {
+  logger.info("SIGINT received, closing server gracefully");
+  server.close(() => {
+    logger.info("Server closed");
+    process.exit(0);
+  });
 });

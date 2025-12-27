@@ -7,8 +7,10 @@ import { logger } from "../config/logger";
 const client = new Redis(config.REDIS_URL, {
   maxRetriesPerRequest: 3,
   enableReadyCheck: true,
+  lazyConnect: true, // Don't connect immediately on creation
   retryStrategy: (times) => {
     const delay = Math.min(times * 50, 2000);
+    logger.warn(`Redis retry attempt ${times}, waiting ${delay}ms`);
     return delay;
   },
   reconnectOnError: (err) => {
@@ -40,6 +42,12 @@ client.on("reconnecting", () => {
 
 client.on("end", () => {
   logger.warn("Redis connection closed");
+});
+
+// Connect to Redis asynchronously (non-blocking)
+client.connect().catch((err) => {
+  logger.error("Failed to connect to Redis on startup:", { error: err.message });
+  // Don't crash the server, let it retry
 });
 
 // Constants

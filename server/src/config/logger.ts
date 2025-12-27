@@ -1,5 +1,7 @@
 import winston from "winston";
 import { config } from "./env";
+import fs from "fs";
+import path from "path";
 
 // Define log format
 const logFormat = winston.format.combine(
@@ -22,47 +24,81 @@ const consoleFormat = winston.format.combine(
   })
 );
 
+// Determine if we can write to logs directory
+let canWriteLogs = false;
+let logsDir = path.join(__dirname, "../../logs");
+
+// In Cloud Run, use /tmp for file logs if needed
+if (config.NODE_ENV === "production") {
+  logsDir = "/tmp/logs";
+}
+
+try {
+  if (!fs.existsSync(logsDir)) {
+    fs.mkdirSync(logsDir, { recursive: true });
+  }
+  // Test if we can write to the directory
+  const testFile = path.join(logsDir, ".write-test");
+  fs.writeFileSync(testFile, "test");
+  fs.unlinkSync(testFile);
+  canWriteLogs = true;
+} catch (error) {
+  console.warn("Cannot write to logs directory, using console only:", error);
+  canWriteLogs = false;
+}
+
+// Build transports array
+const transports: winston.transport[] = [
+  // Always write to console (Cloud Run captures this)
+  new winston.transports.Console({
+    format: config.NODE_ENV === "development" ? consoleFormat : logFormat,
+  }),
+];
+
+// Only add file transports if we can write logs
+if (canWriteLogs) {
+  transports.push(
+    new winston.transports.File({
+      filename: path.join(logsDir, "error.log"),
+      level: "error",
+      maxsize: 5242880, // 5MB
+      maxFiles: 5,
+    }),
+    new winston.transports.File({
+      filename: path.join(logsDir, "combined.log"),
+      maxsize: 5242880, // 5MB
+      maxFiles: 5,
+    })
+  );
+}
+
+// Exception handlers
+const exceptionHandlers: winston.transport[] = [
+  new winston.transports.Console(),
+];
+
+const rejectionHandlers: winston.transport[] = [
+  new winston.transports.Console(),
+];
+
+if (canWriteLogs) {
+  exceptionHandlers.push(
+    new winston.transports.File({ filename: path.join(logsDir, "exceptions.log") })
+  );
+  rejectionHandlers.push(
+    new winston.transports.File({ filename: path.join(logsDir, "rejections.log") })
+  );
+}
+
 // Create logger instance
 export const logger = winston.createLogger({
   level: config.LOG_LEVEL,
   format: logFormat,
   defaultMeta: { service: "sync-draw-guess-server" },
-  transports: [
-    // Write all logs to console
-    new winston.transports.Console({
-      format: config.NODE_ENV === "development" ? consoleFormat : logFormat,
-    }),
-    // Write errors to error.log
-    new winston.transports.File({
-      filename: "logs/error.log",
-      level: "error",
-      maxsize: 5242880, // 5MB
-      maxFiles: 5,
-    }),
-    // Write all logs to combined.log
-    new winston.transports.File({
-      filename: "logs/combined.log",
-      maxsize: 5242880, // 5MB
-      maxFiles: 5,
-    }),
-  ],
-  // Handle uncaught exceptions
-  exceptionHandlers: [
-    new winston.transports.File({ filename: "logs/exceptions.log" }),
-  ],
-  // Handle unhandled promise rejections
-  rejectionHandlers: [
-    new winston.transports.File({ filename: "logs/rejections.log" }),
-  ],
+  transports,
+  exceptionHandlers,
+  rejectionHandlers,
 });
-
-// Create logs directory if it doesn't exist
-import fs from "fs";
-import path from "path";
-const logsDir = path.join(__dirname, "../../logs");
-if (!fs.existsSync(logsDir)) {
-  fs.mkdirSync(logsDir, { recursive: true });
-}
 
 export default logger;
 
