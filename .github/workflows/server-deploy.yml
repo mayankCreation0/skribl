@@ -96,6 +96,7 @@ jobs:
             --min-instances 0 \
             --max-instances 10 \
             --timeout 300 \
+            --startup-cpu-boost \
             --env-vars-file env-vars.yaml
       
       - name: Get Service URL
