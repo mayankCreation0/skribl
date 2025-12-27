@@ -6,7 +6,7 @@
     "dev": "ts-node-dev --clear ./src/server.ts",
     "build": "tsc",
     "start": "node dist/src/server.js",
-    "test": "jest --coverage",
+    "test": "jest --coverage --forceExit --detectOpenHandles",
     "test:watch": "jest --watch",
     "test:integration": "jest --testPathPattern=integration",
     "lint": "eslint . --ext .ts",

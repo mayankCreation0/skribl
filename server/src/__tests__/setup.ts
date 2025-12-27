@@ -14,7 +14,13 @@ jest.setTimeout(10000);
 
 // Clean up after all tests
 afterAll(async () => {
-  // Add any global cleanup here
+  // Close all Redis connections
+  const { redisClient } = await import('../utils/redis');
+  if (redisClient.status === 'ready' || redisClient.status === 'connecting') {
+    await redisClient.quit();
+  }
+  
+  // Small delay to ensure everything closes
   await new Promise(resolve => setTimeout(resolve, 500));
 });
 
