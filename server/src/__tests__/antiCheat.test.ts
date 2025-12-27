@@ -1,4 +1,3 @@
-import { validateDrawData, isSuspicious } from '../utils/antiCheat';
 import { AntiCheat } from '../utils/antiCheat';
 
 describe('AntiCheat', () => {

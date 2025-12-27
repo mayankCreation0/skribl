@@ -6,6 +6,7 @@ import { metrics, GameMetrics } from "../utils/metrics";
 import { AntiCheat } from "../utils/antiCheat";
 import { getPublicRooms, getRedisRoom } from "../utils/redis";
 import { cache } from "../utils/cache";
+import { Languages } from "../types";
 
 /**
  * Admin API routes for monitoring and management
@@ -104,7 +105,16 @@ export function setupAdminRoutes(app: express.Application, io: Server) {
     requireAdmin,
     asyncHandler(async (req: Request, res: Response) => {
       const roomIds = await getPublicRooms();
-      const rooms = [];
+      const rooms: Array<{
+        roomId: string;
+        isPrivate: boolean;
+        playerCount: number;
+        maxPlayers: number;
+        currentRound: number;
+        totalRounds: number;
+        language: Languages;
+        creator: string | null;
+      }> = [];
 
       for (const roomId of roomIds) {
         const room = await getRedisRoom(roomId);
