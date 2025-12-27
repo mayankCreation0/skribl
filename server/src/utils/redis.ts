@@ -2,6 +2,7 @@ import Redis from "ioredis";
 import { Languages, Room } from "../types";
 import { config } from "../config/env";
 import { logger } from "../config/logger";
+import * as inMemory from "./inMemoryStore";
 
 // Create Redis client with proper configuration
 const client = new Redis(config.REDIS_URL, {
@@ -9,6 +10,10 @@ const client = new Redis(config.REDIS_URL, {
   enableReadyCheck: true,
   lazyConnect: true, // Don't connect immediately on creation
   retryStrategy: (times) => {
+    if (times > 5) {
+      logger.warn("Redis connection failed after 5 attempts, using in-memory fallback");
+      return null; // Stop retrying
+    }
     const delay = Math.min(times * 50, 2000);
     logger.warn(`Redis retry attempt ${times}, waiting ${delay}ms`);
     return delay;
@@ -23,31 +28,41 @@ const client = new Redis(config.REDIS_URL, {
   },
 });
 
+// Track if Redis is available
+let redisAvailable = false;
+
 // Redis event handlers
 client.on("error", (err) => {
   logger.error("Redis connection error:", { error: err.message, stack: err.stack });
+  redisAvailable = false;
 });
 
 client.on("connect", () => {
   logger.info("Connected to Redis successfully");
+  redisAvailable = true;
 });
 
 client.on("ready", () => {
   logger.info("Redis client is ready");
+  redisAvailable = true;
 });
 
 client.on("reconnecting", () => {
   logger.warn("Reconnecting to Redis...");
+  redisAvailable = false;
 });
 
 client.on("end", () => {
   logger.warn("Redis connection closed");
+  redisAvailable = false;
 });
 
 // Connect to Redis asynchronously (non-blocking)
 client.connect().catch((err) => {
   logger.error("Failed to connect to Redis on startup:", { error: err.message });
-  // Don't crash the server, let it retry
+  logger.warn("Falling back to in-memory storage");
+  redisAvailable = false;
+  // Don't crash the server, use in-memory fallback
 });
 
 // Constants
@@ -61,10 +76,16 @@ const getRoomKey = (roomId: string, isPrivate: boolean = false): string => {
 };
 
 /**
- * Get room data from Redis
+ * Get room data from Redis (or in-memory fallback)
  */
 export async function getRedisRoom(roomId: string): Promise<Room | null> {
   try {
+    // Use in-memory fallback if Redis is not available
+    if (!redisAvailable) {
+      logger.debug("Using in-memory storage (Redis unavailable)", { roomId });
+      return await inMemory.getInMemoryRoom(roomId);
+    }
+    
     // Try private room first
     let data = await client.get(`${ROOM_PREFIX}${roomId}`);
     
@@ -79,16 +100,22 @@ export async function getRedisRoom(roomId: string): Promise<Room | null> {
     
     return JSON.parse(data);
   } catch (error) {
-    logger.error("Error getting room from Redis:", { roomId, error });
-    throw new Error("Failed to retrieve room data");
+    logger.error("Error getting room from Redis, using in-memory fallback:", { roomId, error });
+    return await inMemory.getInMemoryRoom(roomId);
   }
 }
 
 /**
- * Set room data in Redis with TTL
+ * Set room data in Redis (or in-memory fallback) with TTL
  */
 export async function setRedisRoom(roomId: string, roomData: Room): Promise<void> {
   try {
+    // Use in-memory fallback if Redis is not available
+    if (!redisAvailable) {
+      logger.debug("Using in-memory storage (Redis unavailable)", { roomId });
+      return await inMemory.setInMemoryRoom(roomId, roomData);
+    }
+    
     const key = getRoomKey(roomId, roomData.isPrivate);
     const value = JSON.stringify(roomData);
     
@@ -97,16 +124,20 @@ export async function setRedisRoom(roomId: string, roomData: Room): Promise<void
     
     logger.debug("Room data saved to Redis", { roomId, isPrivate: roomData.isPrivate });
   } catch (error) {
-    logger.error("Error saving room to Redis:", { roomId, error });
-    throw new Error("Failed to save room data");
+    logger.error("Error saving room to Redis, using in-memory fallback:", { roomId, error });
+    return await inMemory.setInMemoryRoom(roomId, roomData);
   }
 }
 
 /**
- * Delete room from Redis
+ * Delete room from Redis (or in-memory fallback)
  */
 export async function deleteRedisRoom(roomId: string): Promise<void> {
   try {
+    if (!redisAvailable) {
+      return await inMemory.deleteInMemoryRoom(roomId);
+    }
+    
     const pipeline = client.pipeline();
     pipeline.del(`${ROOM_PREFIX}${roomId}`);
     pipeline.del(`${PUBLIC_ROOM_PREFIX}${roomId}`);
@@ -115,18 +146,22 @@ export async function deleteRedisRoom(roomId: string): Promise<void> {
     logger.info("Room deleted from Redis", { roomId });
   } catch (error) {
     logger.error("Error deleting room from Redis:", { roomId, error });
-    throw new Error("Failed to delete room");
+    await inMemory.deleteInMemoryRoom(roomId);
   }
 }
 
 /**
- * Get available public room for a language
+ * Get available public room for a language (with fallback)
  * Uses SCAN instead of KEYS for better performance
  */
 export async function getPublicRoom(
   language: Languages = Languages.en
 ): Promise<Room | null> {
   try {
+    if (!redisAvailable) {
+      return await inMemory.getInMemoryPublicRoom(language);
+    }
+    
     const rooms = await getPublicRooms();
     
     if (rooms.length === 0) {
@@ -152,7 +187,7 @@ export async function getPublicRoom(
     return null;
   } catch (error) {
     logger.error("Error finding public room:", { language, error });
-    return null;
+    return await inMemory.getInMemoryPublicRoom(language);
   }
 }
 
@@ -161,6 +196,10 @@ export async function getPublicRoom(
  */
 export async function getPublicRooms(): Promise<string[]> {
   try {
+    if (!redisAvailable) {
+      return await inMemory.getInMemoryPublicRooms();
+    }
+    
     const roomIds: string[] = [];
     let cursor = "0";
     
@@ -184,7 +223,7 @@ export async function getPublicRooms(): Promise<string[]> {
     return roomIds;
   } catch (error) {
     logger.error("Error getting public rooms:", { error });
-    return [];
+    return await inMemory.getInMemoryPublicRooms();
   }
 }
 
@@ -221,11 +260,17 @@ export async function deletePublicRooms(): Promise<number> {
  */
 export async function extendRoomTTL(roomId: string, isPrivate: boolean): Promise<void> {
   try {
+    if (!redisAvailable) {
+      await inMemory.extendInMemoryRoomTTL(roomId, isPrivate);
+      return;
+    }
+    
     const key = getRoomKey(roomId, isPrivate);
     await client.expire(key, ROOM_TTL);
     logger.debug("Room TTL extended", { roomId });
   } catch (error) {
     logger.error("Error extending room TTL:", { roomId, error });
+    await inMemory.extendInMemoryRoomTTL(roomId, isPrivate);
   }
 }
 
@@ -233,6 +278,14 @@ export async function extendRoomTTL(roomId: string, isPrivate: boolean): Promise
  * Get Redis client health status
  */
 export function getRedisStatus(): { connected: boolean; ready: boolean } {
+  if (!redisAvailable) {
+    const status = inMemory.getInMemoryStatus();
+    return {
+      connected: status.connected,
+      ready: status.ready,
+    };
+  }
+  
   return {
     connected: client.status === "ready" || client.status === "connect",
     ready: client.status === "ready",
