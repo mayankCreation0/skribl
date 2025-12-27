@@ -30,9 +30,9 @@ export const playerNameSchema = z
 
 // Player appearance validation
 export const appearanceSchema = z.tuple([
-  z.number().int().min(0).max(10),
-  z.number().int().min(0).max(10),
-  z.number().int().min(0).max(10),
+  z.number().int().min(0).max(51), // Avatar ID (1-51)
+  z.number().int().min(0).max(10), // Reserved for future use
+  z.number().int().min(0).max(10), // Reserved for future use
 ]);
 
 // Player data validation

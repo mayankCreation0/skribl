@@ -223,6 +223,12 @@ export function setupSocket(io: Server) {
           // Validate language
           const langValidation = safeValidate(languageSchema, language);
           if (!langValidation.success) {
+            logger.error("Language validation failed", {
+              socketId: socket.id,
+              receivedLanguage: language,
+              languageType: typeof language,
+              validationError: langValidation.error.issues
+            });
             socket.emit("error", "Invalid language selection");
             GameMetrics.trackValidationError("language");
             return;

@@ -9,8 +9,7 @@ import {
   getPlayerToken,
 } from "../../utils/playerStorage";
 import { getRoomIdFromURL, isValidRoomId } from "../../utils/urlManager";
-import { Loader2, Gamepad2, Wand2, LogIn } from "lucide-react";
-import { cn } from "../../lib/utils";
+import { Gamepad2, Wand2, LogIn } from "lucide-react";
 import { getRandomAvatarId } from "../../utils/avatarUtils";
 
 export default function JoinGameForm() {
@@ -28,9 +27,26 @@ export default function JoinGameForm() {
   const [avatarId, setAvatarId] = useState<number>(
     () => savedProfile?.appearance[0] || getRandomAvatarId()
   );
-  const [language, setLanguage] = useState<Languages>(
-    (localStorage.getItem("language") as Languages) || Languages.en
-  );
+  // Get language from localStorage with validation
+  const getValidLanguage = (): Languages => {
+    const stored = localStorage.getItem("language");
+    // Check if stored value is a valid language key OR value
+    if (stored) {
+      // Check if it's a valid key (en, es, fr, etc.)
+      if (Object.keys(Languages).includes(stored)) {
+        return stored as unknown as Languages;
+      }
+      // Check if it's a valid value (English, Spanish, French, etc.)
+      const keyFromValue = Object.entries(Languages).find(([, value]) => value === stored)?.[0];
+      if (keyFromValue) {
+        return keyFromValue as unknown as Languages;
+      }
+    }
+    // Default to English if invalid or missing
+    return Languages.en;
+  };
+
+  const [language, setLanguage] = useState<Languages>(getValidLanguage());
   const [roomId, setRoomId] = useState<string | null>(null);
   const [manualRoomCode, setManualRoomCode] = useState<string>("");
   const [showRoomCodeInput, setShowRoomCodeInput] = useState(false);
@@ -61,7 +77,8 @@ export default function JoinGameForm() {
     autoJoinInProgress.current = true;
     setIsConnecting(true);
     savePlayerProfile(profile, getPlayerToken());
-    const savedLanguage = (localStorage.getItem("language") as Languages) || Languages.en;
+    const savedLanguageKey = getValidLanguage();
+    const savedLanguageValue = Languages[savedLanguageKey as unknown as keyof typeof Languages];
 
     console.log('🚀 Executing auto-join for room:', roomIdToJoin);
 
@@ -70,7 +87,7 @@ export default function JoinGameForm() {
     socket.emit(
       GameEvent.JOIN_ROOM,
       { name: profile.name, appearance: profile.appearance },
-      savedLanguage,
+      savedLanguageValue,
       roomIdToJoin,
       false
     );
@@ -115,6 +132,7 @@ export default function JoinGameForm() {
         setError('Invalid room code in URL');
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Empty deps - only run once on mount
 
   // Separate effect for socket event handlers
@@ -184,10 +202,13 @@ export default function JoinGameForm() {
   const emitJoinRoom = (isPrivate: boolean, customRoomId?: string) => {
     const targetRoomId = customRoomId || roomId;
     const joiningExistingRoom = targetRoomId && !isPrivate;
+    
+    // Convert language key to enum value (en -> English, es -> Spanish, etc.)
+    const languageValue = Languages[language as unknown as keyof typeof Languages];
 
     console.log("Emitting JOIN_ROOM:", {
       playerData: { ...playerData, appearance: [avatarId, 0, 0] },
-      language,
+      language: languageValue,
       roomId: joiningExistingRoom ? targetRoomId : undefined,
       isPrivate,
       socketConnected: socket.connected
@@ -211,7 +232,7 @@ export default function JoinGameForm() {
     socket.emit(
       GameEvent.JOIN_ROOM,
       { ...playerData, appearance: [avatarId, 0, 0] as [number, number, number] },
-      language,
+      languageValue,
       joiningExistingRoom ? targetRoomId : undefined,
       isPrivate
     );
@@ -290,52 +311,59 @@ export default function JoinGameForm() {
             </div>
 
             {/* Action Buttons */}
-            <div className="pt-2 space-y-3">
+            <div className="pt-2 space-y-4">
               {joiningFromLink ? (
-                <Button
-                  size="lg"
-                  className={cn(
-                    "w-full h-14 text-lg font-bold rounded-xl transition-all hover:scale-[1.02] active:scale-[0.98]",
-                    "bg-gradient-to-r from-blue-500 via-blue-600 to-blue-700 hover:brightness-110"
-                  )}
+                <button
+                  className="brutalist-button brutalist-button-primary"
                   onClick={() => handleJoin(false)}
                   disabled={isConnecting}
                 >
                   {isConnecting ? (
-                    <Loader2 className="mr-2 h-6 w-6 animate-spin" />
+                    <span className="glitch" data-glitch="JOINING">JOINING</span>
                   ) : (
-                    "Join Room"
+                    <>
+                      <span className="brutalist-icon">
+                        <LogIn className="h-5 w-5" />
+                      </span>
+                      <span className="brutalist-button-text">Join Room</span>
+                    </>
                   )}
-                </Button>
+                </button>
               ) : (
                 <>
-                  <Button
-                    size="lg"
-                    className={cn(
-                      "w-full h-14 text-lg font-bold rounded-xl transition-all hover:scale-[1.02] active:scale-[0.98]",
-                      "bg-gradient-to-r from-green-500 via-green-600 to-green-700 hover:brightness-110"
-                    )}
+                  <button
+                    className="brutalist-button brutalist-button-primary"
                     onClick={() => handleJoin(false)}
                     disabled={isConnecting}
                   >
                     {isConnecting ? (
-                      <Loader2 className="mr-2 h-6 w-6 animate-spin" />
+                      <span className="glitch" data-glitch="PLAYING">PLAYING</span>
                     ) : (
                       <>
-                        <Gamepad2 className="mr-2 h-6 w-6" /> Play Now
+                        <span className="brutalist-icon">
+                          <Gamepad2 className="h-5 w-5" />
+                        </span>
+                        <span className="brutalist-button-text">Play Now</span>
                       </>
                     )}
-                  </Button>
+                  </button>
 
-                  <Button
-                    variant="outline"
-                    size="lg"
-                    className="w-full h-12 rounded-xl border-2 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors font-semibold"
+                  <button
+                    className="brutalist-button brutalist-button-secondary"
                     onClick={() => handleJoin(true)}
                     disabled={isConnecting}
                   >
-                    <Wand2 className="mr-2 h-5 w-5" /> Create Private Room
-                  </Button>
+                    {isConnecting ? (
+                      <span className="glitch" data-glitch="CREATING">CREATING</span>
+                    ) : (
+                      <>
+                        <span className="brutalist-icon">
+                          <Wand2 className="h-5 w-5" />
+                        </span>
+                        <span className="brutalist-button-text">Create Private Room</span>
+                      </>
+                    )}
+                  </button>
 
                   {/* Join with Room Code Toggle */}
                   <div className="relative">

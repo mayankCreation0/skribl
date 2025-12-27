@@ -9,10 +9,10 @@ interface AvatarSelectorProps {
   className?: string;
 }
 
-export default function AvatarSelector({ 
-  avatarId = 1, 
+export default function AvatarSelector({
+  avatarId = 1,
   onChange,
-  className 
+  className
 }: AvatarSelectorProps) {
   const [currentAvatarId, setCurrentAvatarId] = useState(avatarId);
 
@@ -27,50 +27,43 @@ export default function AvatarSelector({
   };
 
   return (
-    <div className={cn("flex flex-col items-center gap-4", className)}>
-      {/* Avatar Display - 3D Pop-out Effect */}
+    <div className={cn("flex flex-col items-center mt-20 md:mt-24", className)}>
+      {/* Avatar Display - Pop-out Effect with Corner Button */}
       <div className="relative group">
-        {/* Glow effect */}
-        <div className="absolute inset-0 bg-gradient-to-r from-purple-400 via-pink-400 to-blue-400 rounded-full blur-xl opacity-40 group-hover:opacity-60 transition-opacity duration-300 animate-pulse"></div>
+        {/* Border container - half height of avatar for pop-out effect */}
+        <div className="relative w-40 h-20 md:w-48 md:h-24 rounded-full bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-blue-500/10 overflow-visible shadow-lg">
+          {/* Glow effect */}
+          <div className="absolute inset-0 bg-gradient-to-r from-purple-400 via-pink-400 to-blue-400 rounded-full blur-xl opacity-20 group-hover:opacity-30 transition-opacity duration-300"></div>
+        </div>
         
-        {/* Shadow layers for 3D effect */}
-        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-black/5 to-black/20 rounded-full transform translate-y-2 scale-95"></div>
-        
-        {/* Main Avatar Container */}
-        <div className="relative w-32 h-32 md:w-40 md:h-40 rounded-full bg-gradient-to-br from-white to-gray-100 dark:from-gray-700 dark:to-gray-800 p-2 shadow-2xl transform group-hover:scale-105 transition-all duration-300 border-4 border-white dark:border-gray-600">
-          {/* Inner circle with avatar */}
-          <div className="w-full h-full rounded-full overflow-hidden bg-gradient-to-br from-purple-100 to-pink-100 dark:from-purple-900/30 dark:to-pink-900/30 flex items-center justify-center shadow-inner">
+        {/* Avatar - positioned to overflow the border container */}
+        <div className="absolute -top-16 md:-top-20 left-1/2 -translate-x-1/2 w-32 h-32 md:w-40 md:h-40">
+          {/* Shadow layers for 3D effect */}
+          <div className="absolute inset-0 bg-gradient-to-b from-transparent via-black/5 to-black/20 rounded-full transform translate-y-2 scale-95"></div>
+          
+          {/* Main Avatar Container - No white background */}
+          <div className="relative w-full h-full rounded-full overflow-hidden shadow-2xl transform group-hover:scale-105 transition-all duration-300">
+            {/* Avatar image - fills entire container */}
             <img
               src={getAvatarUrl(currentAvatarId)}
               alt="Player Avatar"
-              className="w-full h-full object-cover scale-90 transform group-hover:scale-95 transition-transform duration-300"
+              className="w-full h-full object-cover transform group-hover:scale-105 transition-transform duration-300"
               onError={(e) => {
                 e.currentTarget.src = "/logo.png";
               }}
             />
           </div>
           
-          {/* Shine effect */}
-          <div className="absolute top-0 left-0 w-full h-full rounded-full bg-gradient-to-tr from-white/40 via-transparent to-transparent opacity-50 pointer-events-none"></div>
+          {/* Random Button - Corner positioned */}
+          <button
+            onClick={handleRandomize}
+            aria-label="Randomize avatar"
+            className="absolute bottom-0 right-0 w-10 h-10 md:w-12 md:h-12 rounded-full bg-gradient-to-r from-purple-500 via-pink-500 to-blue-500 hover:from-purple-600 hover:via-pink-600 hover:to-blue-600 shadow-lg hover:shadow-xl transform hover:scale-110 active:scale-95 transition-all duration-300 flex items-center justify-center group/btn border-3 border-white dark:border-gray-800"
+          >
+            <Shuffle className="w-5 h-5 md:w-6 md:h-6 text-white group-hover/btn:rotate-180 transition-transform duration-500 relative z-10" />
+          </button>
         </div>
       </div>
-
-      {/* Random Button */}
-      <button
-        onClick={handleRandomize}
-        className="group relative px-6 py-3 rounded-xl font-bold text-sm md:text-base transition-all duration-300 hover:scale-105 active:scale-95 overflow-hidden"
-      >
-        {/* Gradient background */}
-        <div className="absolute inset-0 bg-gradient-to-r from-purple-500 via-pink-500 to-blue-500 opacity-90 group-hover:opacity-100 transition-opacity"></div>
-        
-        {/* Animated shine */}
-        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/30 to-transparent translate-x-[-200%] group-hover:translate-x-[200%] transition-transform duration-700"></div>
-        
-        <div className="relative flex items-center gap-2 text-white">
-          <Shuffle className="w-5 h-5 group-hover:rotate-180 transition-transform duration-500" />
-          Random Avatar
-        </div>
-      </button>
     </div>
   );
 }
