@@ -71,6 +71,18 @@ jobs:
           docker push ${{ env.REGISTRY_LOCATION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.ARTIFACT_REGISTRY_REPO }}/${{ env.SERVICE_NAME }}:${{ github.sha }}
           docker push ${{ env.REGISTRY_LOCATION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.ARTIFACT_REGISTRY_REPO }}/${{ env.SERVICE_NAME }}:latest
       
+      - name: Create env vars file
+        run: |
+          cat > env-vars.yaml <<EOF
+          NODE_ENV: production
+          REDIS_URL: "${{ secrets.REDIS_URL }}"
+          CLIENT_URL: "${{ secrets.CLIENT_URL }}"
+          ALLOWED_ORIGINS: "${{ secrets.ALLOWED_ORIGINS }}"
+          LOG_LEVEL: info
+          MAX_PLAYERS_PER_ROOM: "8"
+          ROOM_TTL_SECONDS: "3600"
+          EOF
+      
       - name: Deploy to Cloud Run
         run: |
           gcloud run deploy ${{ env.SERVICE_NAME }} \
@@ -84,7 +96,7 @@ jobs:
             --min-instances 0 \
             --max-instances 10 \
             --timeout 300 \
-            --set-env-vars "NODE_ENV=production,REDIS_URL=${{ secrets.REDIS_URL }},CLIENT_URL=${{ secrets.CLIENT_URL }},ALLOWED_ORIGINS=${{ secrets.ALLOWED_ORIGINS }},LOG_LEVEL=info,MAX_PLAYERS_PER_ROOM=8,ROOM_TTL_SECONDS=3600"
+            --env-vars-file env-vars.yaml
       
       - name: Get Service URL
         run: |
