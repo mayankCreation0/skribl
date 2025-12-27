@@ -248,7 +248,61 @@ export default function JoinGameForm() {
       setError("Invalid room code format");
       return;
     }
-    handleJoin(false, code);
+    
+    if (!playerData.name.trim()) {
+      setError("Please enter your name");
+      return;
+    }
+
+    setError("");
+    setIsConnecting(true);
+    setShowRoomCodeInput(false);
+
+    // Save profile
+    localStorage.setItem("name", playerData.name);
+    localStorage.setItem("language", language);
+    
+    const profileData = { 
+      name: playerData.name, 
+      appearance: [avatarId, 0, 0] as [number, number, number]
+    };
+    
+    savePlayerProfile(profileData, getPlayerToken());
+
+    // Convert language key to enum value
+    const languageValue = Languages[language as unknown as keyof typeof Languages];
+
+    // Emit join room event with the room code
+    if (!socket.connected) {
+      console.log("Socket not connected, connecting...");
+      socket.connect();
+      
+      const connectionTimeout = setTimeout(() => {
+        setError("Connection timeout. Please try again.");
+        setIsConnecting(false);
+      }, 10000);
+      
+      socket.once("connect", () => {
+        clearTimeout(connectionTimeout);
+        console.log("Emitting JOIN_ROOM with code:", code.toLowerCase());
+        socket.emit(
+          GameEvent.JOIN_ROOM,
+          { ...playerData, appearance: [avatarId, 0, 0] as [number, number, number] },
+          languageValue,
+          code.toLowerCase(), // Pass the room code
+          false // Not creating a private room, joining an existing one
+        );
+      });
+    } else {
+      console.log("Emitting JOIN_ROOM with code:", code.toLowerCase());
+      socket.emit(
+        GameEvent.JOIN_ROOM,
+        { ...playerData, appearance: [avatarId, 0, 0] as [number, number, number] },
+        languageValue,
+        code.toLowerCase(), // Pass the room code
+        false // Not creating a private room, joining an existing one
+      );
+    }
   };
 
   return (
