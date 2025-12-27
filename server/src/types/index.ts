@@ -136,4 +136,5 @@ export enum GameEvent {
   GAME_STATE = "gameState",
   KICKING_VOTE = "kickVote",
   KICKED = "kicked",
+  HOST_TRANSFERRED = "hostTransferred",
 }
