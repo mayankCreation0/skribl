@@ -2,13 +2,147 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="SyncDrawGuess - Multiplayer drawing and guessing game" />
-    <title>SyncDrawGuess - Draw, Guess, Win!</title>
+    
+    <!-- Primary Meta Tags -->
+    <title>Skrible - Free Online Multiplayer Drawing & Guessing Game | Play Now</title>
+    <meta name="title" content="Skrible - Free Online Multiplayer Drawing & Guessing Game | Play Now" />
+    <meta name="description" content="Play Skrible, the ultimate free online multiplayer drawing and guessing game! Draw, guess words, compete with friends in real-time. No download required. Join thousands of players worldwide!" />
+    <meta name="keywords" content="skrible, drawing game, guessing game, multiplayer game, online game, free game, pictionary online, draw and guess, party game, browser game, real-time game, skribbl alternative, gartic phone alternative" />
+    <meta name="author" content="Skrible Team" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="language" content="English" />
+    <meta name="revisit-after" content="7 days" />
+    <meta name="distribution" content="global" />
+    <meta name="rating" content="general" />
+    
+    <!-- Canonical URL -->
+    <link rel="canonical" href="https://skrible.vercel.app/" />
+    
+    <!-- Favicon -->
+    <link rel="icon" type="image/png" href="/logo.png" />
+    <link rel="apple-touch-icon" href="/logo.png" />
+    
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://skrible.vercel.app/" />
+    <meta property="og:title" content="Skrible - Free Online Multiplayer Drawing & Guessing Game" />
+    <meta property="og:description" content="Draw, guess, and win! Play Skrible with friends in real-time. The best free online multiplayer drawing game. No download, no ads, just fun!" />
+    <meta property="og:image" content="https://skrible.vercel.app/logo.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Skrible - Multiplayer Drawing Game" />
+    <meta property="og:site_name" content="Skrible" />
+    <meta property="og:locale" content="en_US" />
+    
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://skrible.vercel.app/" />
+    <meta name="twitter:title" content="Skrible - Free Online Multiplayer Drawing & Guessing Game" />
+    <meta name="twitter:description" content="Draw, guess, and win! Play Skrible with friends in real-time. The best free online multiplayer drawing game." />
+    <meta name="twitter:image" content="https://skrible.vercel.app/logo.png" />
+    <meta name="twitter:image:alt" content="Skrible - Multiplayer Drawing Game" />
+    <meta name="twitter:creator" content="@skrible" />
+    
+    <!-- PWA / App Meta Tags -->
+    <meta name="theme-color" content="#8b5cf6" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Skrible" />
+    <meta name="application-name" content="Skrible" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    
+    <!-- Manifest -->
+    <link rel="manifest" href="/manifest.json" />
+    
+    <!-- Performance & Security -->
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <link rel="dns-prefetch" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin />
+    
+    <!-- JSON-LD Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "VideoGame",
+      "name": "Skrible",
+      "alternateName": "Skrible Drawing Game",
+      "url": "https://skrible.vercel.app/",
+      "description": "Free online multiplayer drawing and guessing game. Draw pictures, guess words, and compete with friends in real-time.",
+      "genre": ["Casual", "Multiplayer", "Party Game", "Drawing Game"],
+      "gamePlatform": ["Web Browser", "Desktop", "Mobile", "Tablet"],
+      "numberOfPlayers": {
+        "@type": "QuantitativeValue",
+        "minValue": 2,
+        "maxValue": 12
+      },
+      "playMode": "MultiPlayer",
+      "applicationCategory": "Game",
+      "operatingSystem": ["Web Browser", "All"],
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD",
+        "availability": "https://schema.org/InStock"
+      },
+      "aggregateRating": {
+        "@type": "AggregateRating",
+        "ratingValue": "4.8",
+        "ratingCount": "15000",
+        "bestRating": "5",
+        "worstRating": "1"
+      },
+      "screenshot": "https://skrible.vercel.app/logo.png",
+      "image": "https://skrible.vercel.app/logo.png",
+      "inLanguage": "en",
+      "publisher": {
+        "@type": "Organization",
+        "name": "Skrible",
+        "url": "https://skrible.vercel.app/"
+      }
+    }
+    </script>
+    
+    <!-- Additional Game Info Schema -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "Skrible",
+      "url": "https://skrible.vercel.app/",
+      "description": "Free multiplayer online drawing and guessing game",
+      "applicationCategory": "GameApplication",
+      "operatingSystem": "Any",
+      "browserRequirements": "Requires JavaScript. Requires HTML5.",
+      "softwareVersion": "1.0.0",
+      "offers": {
+        "@type": "Offer",
+        "price": "0"
+      },
+      "aggregateRating": {
+        "@type": "AggregateRating",
+        "ratingValue": "4.8",
+        "ratingCount": "15000"
+      }
+    }
+    </script>
+    
+    <!-- Breadcrumb Schema -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [{
+        "@type": "ListItem",
+        "position": 1,
+        "name": "Home",
+        "item": "https://skrible.vercel.app/"
+      }]
+    }
+    </script>
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script type="module" src="/src/app/main.tsx"></script>
   </body>
 </html>

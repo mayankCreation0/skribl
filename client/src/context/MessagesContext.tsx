@@ -1,14 +1,13 @@
 import React, { createContext, useEffect, useState } from "react";
 import { EndTurnData, GameEvent, Player } from "../types";
-import { socket } from "../socketHandler";
-import { IMessage, MessageType } from "../components/Chat/Message";
+import { socket } from "../services/socket-handler";
+import { IMessage, MessageType } from "../features/chat/Message";
 import { useRoom } from "./RoomContext";
 
 interface MessagesContextValue {
   messages: IMessage[];
 }
 
-// eslint-disable-next-line react-refresh/only-export-components
 export const MessageContext = createContext<MessagesContextValue | undefined>(
   undefined
 );

@@ -1,6 +1,6 @@
 import React, { Suspense, lazy } from 'react'
 import { Loader2 } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { cn } from '@/utils/utils'
 
 interface LoadingFallbackProps {
   className?: string
@@ -76,6 +76,7 @@ export function LazyLoad({ children, fallback }: LazyLoadProps) {
 }
 
 // Helper to create lazy loaded components with custom fallback
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function createLazyComponent<T extends React.ComponentType<any>>(
   importFunc: () => Promise<{ default: T }>,
   fallback?: React.ReactNode

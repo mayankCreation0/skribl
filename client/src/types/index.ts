@@ -9,6 +9,10 @@ export enum GameEvent {
   DRAW_CLEAR = "clear",
   DRAW_UNDO = "undo",
   GUESS = "guess",
+  MESSAGE = "message",
+  CORRECT_GUESS = "correctGuess",
+  ROUND_STARTED = "roundStarted",
+  ROUND_ENDED = "roundEnded",
   CHANGE_SETTIING = "changeSettings",
   WORD_SELECT = "wordSelect",
   VOTE_KICK = "voteKick",
@@ -17,6 +21,9 @@ export enum GameEvent {
   JOINED_ROOM = "joinedRoom",
   PLAYER_JOINED = "playerJoined",
   PLAYER_LEFT = "playerLeft",
+  PLAYER_DISCONNECTED = "player_disconnected",
+  PLAYER_RECONNECTED = "player_reconnected",
+  HOST_TRANSFERRED = "host-transferred",
   GAME_STARTED = "gameStarted",
   GAME_ENDED = "gameEnded",
   DRAW_DATA = "drawData",
@@ -49,8 +56,9 @@ export interface PlayerData {
 export interface Player extends PlayerData {
   playerId: string;
   score: number;
-  guessed: boolean;
-  guessedAt: Date | null;
+  guessed?: boolean;
+  guessedAt?: Date | null;
+  color?: string;
 }
 
 export interface DrawData {
@@ -74,6 +82,8 @@ export interface GameState {
   hintLetters: GuessedLetters[];
   roomState: RoomState;
   timerStartedAt: Date;
+  room?: any;
+  getCurrentDrawer?: () => Player | null;
 }
 
 export interface Settings {
@@ -140,4 +150,17 @@ export enum RounEndReason {
   ALL_GUESSED = 1,
   TIMEUP,
   LEFT,
+}
+
+export interface Message {
+  id: string;
+  text?: string;
+  content?: string;
+  sender?: string;
+  playerName?: string;
+  timestamp: number;
+  type?: 'system' | 'user' | 'correct';
+  isSystem?: boolean;
+  isCorrect?: boolean;
+  isClose?: boolean;
 }

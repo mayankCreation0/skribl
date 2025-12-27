@@ -1,0 +1,35 @@
+# Allow all crawlers
+User-agent: *
+Allow: /
+
+# Block specific paths (if any)
+Disallow: /api/
+Disallow: /*.json$
+
+# Sitemap location
+Sitemap: https://skrible.vercel.app/sitemap.xml
+
+# Crawl-delay for polite crawling
+Crawl-delay: 1
+
+# Google-specific
+User-agent: Googlebot
+Allow: /
+
+# Bing-specific
+User-agent: Bingbot
+Allow: /
+
+# Additional search engines
+User-agent: Slurp
+Allow: /
+
+User-agent: DuckDuckBot
+Allow: /
+
+User-agent: Baiduspider
+Allow: /
+
+User-agent: YandexBot
+Allow: /
+

@@ -16,7 +16,7 @@ import {
   Settings,
   SettingValue,
 } from "../types";
-import { socket } from "../socketHandler";
+import { socket } from "../services/socket-handler";
 
 interface RoomContextValue {
   roomId: string;
@@ -37,6 +37,9 @@ interface RoomContextValue {
   mutePlayer: (playerId: string) => void;
   removeMute: (playerId: string) => void;
   mutedPlayers: string[];
+  // Word selection
+  wordChoices: string[];
+  wordChoiceTime: number;
 }
 const RoomContext = createContext<RoomContextValue | undefined>(undefined);
 
@@ -84,10 +87,9 @@ export const RoomProvider: React.FC<RoomProviderProps> = ({ children }) => {
   const [me, setMe] = useState<Player | null>(null);
   const [roomState, setRoomState] = useState<RoomState>(RoomState.NOT_STARTED);
   const [mutedPlayers, setMutedPlayers] = useState<string[]>([]);
+  const [wordChoices, setWordChoices] = useState<string[]>([]);
+  const [wordChoiceTime, setWordChoiceTime] = useState(30);
 
-  useEffect(() => {
-    console.log(myTurn);
-  }, [myTurn]);
 
   function addPlayer(player: Player) {
     setRoom((p) => {
@@ -105,9 +107,7 @@ export const RoomProvider: React.FC<RoomProviderProps> = ({ children }) => {
 
   function setTurn(room: Room) {
     setRoomState(RoomState.GUESSED);
-    const cP = room.players[room.gameState.currentPlayer] || null;
-    if (cP && socket.id === cP.playerId) setIsmyTrun(true);
-    else setIsmyTrun(false);
+    setIsmyTrun(false); // Reset myTurn when round ends
     joinedRoom(room);
   }
 
@@ -133,21 +133,30 @@ export const RoomProvider: React.FC<RoomProviderProps> = ({ children }) => {
     setMe(room.players.find((p) => p.playerId === socket.id) ?? null);
   }
 
-  function wordChosen() {
+  function wordChosen(_data?: { word?: string; time?: number }) {
     setRoomState(RoomState.DRAWING);
+    // myTurn is already set correctly from choseWord(), keep it as is
+    // The drawer's turn continues into the drawing phase
   }
 
-  function choseWord() {
+  function choseWord(data: { words: string[]; time: number }) {
+    // If we receive CHOOSE_WORD event, it means it's OUR turn to choose
+    // The server only sends this event to the current player
+    console.log('🎯 RoomContext received CHOOSE_WORD:', data);
+    setWordChoices(data.words);
+    setWordChoiceTime(data.time);
     setRoomState(RoomState.PLAYER_CHOOSE_WORD);
+    setIsmyTrun(true);
   }
   function choosingWord() {
+    // If we receive CHOOSING_WORD event, it means SOMEONE ELSE is choosing
     setRoomState(RoomState.CHOOSING_WORD);
+    setIsmyTrun(false);
   }
 
   function gameStarted(room: Room) {
-    const cP = room.players[room.gameState.currentPlayer] || null;
-    if (cP && socket.id === cP.playerId) setIsmyTrun(true);
-    else setIsmyTrun(false);
+    // When game starts, don't set myTurn here
+    // Let the CHOOSE_WORD/CHOOSING_WORD events handle turn management
     joinedRoom(room);
   }
 
@@ -159,11 +168,46 @@ export const RoomProvider: React.FC<RoomProviderProps> = ({ children }) => {
     joinedRoom(room);
   }
 
-  function updateGameState({ gameState }: { gameState: GameState }) {
-    setRoom((p) => {
-      return { ...p, gameState };
+  function updateGameState({ gameState, room: updatedRoom }: { gameState: GameState; room?: Room }) {
+    console.log('🔄 Updating game state:', { 
+      roomState: gameState.roomState, 
+      currentRound: gameState.currentRound,
+      hasFullRoom: !!updatedRoom 
     });
-    setRoomState(gameState.roomState);
+    
+    // If we received full room data (mid-game rejoin), update everything
+    if (updatedRoom) {
+      setRoom(updatedRoom);
+      
+      // Determine if it's our turn based on current player
+      const currentPlayer = updatedRoom.players[updatedRoom.gameState.currentPlayer];
+      const isMyTurn = currentPlayer?.playerId === socket.id;
+      setIsmyTrun(isMyTurn);
+      
+      // Set room state based on game state
+      if (updatedRoom.gameState.roomState === RoomState.CHOOSING_WORD) {
+        if (isMyTurn) {
+          setRoomState(RoomState.PLAYER_CHOOSE_WORD);
+        } else {
+          setRoomState(RoomState.CHOOSING_WORD);
+        }
+      } else {
+        setRoomState(updatedRoom.gameState.roomState);
+      }
+      
+      console.log('🎮 Full room sync completed:', {
+        roomState: updatedRoom.gameState.roomState,
+        isMyTurn,
+        currentRound: updatedRoom.gameState.currentRound,
+        playersCount: updatedRoom.players.length,
+      });
+    } else {
+      // Just update game state (original behavior for incremental updates)
+      setRoom((p) => {
+        return { ...p, gameState };
+      });
+      setRoomState(gameState.roomState);
+    }
   }
 
   function mutePlayer(playerId: string) {
@@ -225,6 +269,8 @@ export const RoomProvider: React.FC<RoomProviderProps> = ({ children }) => {
     mutePlayer,
     removeMute,
     mutedPlayers,
+    wordChoices,
+    wordChoiceTime,
   };
 
   return (

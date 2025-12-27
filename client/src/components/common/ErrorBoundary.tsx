@@ -1,7 +1,7 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react'
 import { AlertTriangle, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/layouts/Layout'
+import { Card } from '@/components/layout/Layout'
 
 interface Props {
   children: ReactNode
@@ -103,11 +103,6 @@ export class ErrorBoundary extends Component<Props, State> {
 }
 
 // Functional component wrapper for easier use
-interface ErrorBoundaryWrapperProps {
-  children: ReactNode
-  fallback?: ReactNode
-}
-
 export function withErrorBoundary<P extends object>(
   Component: React.ComponentType<P>,
   fallback?: ReactNode

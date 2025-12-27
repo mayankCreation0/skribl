@@ -1,7 +1,7 @@
 import React from 'react'
 import { useSocketStore } from '@/store/socketStore'
 import { Wifi, WifiOff, Loader2 } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { cn } from '@/utils/utils'
 import { motion, AnimatePresence } from 'framer-motion'
 
 export function ConnectionStatus() {
