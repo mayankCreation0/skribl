@@ -94,6 +94,16 @@
     font-feature-settings: "rlig" 1, "calt" 1;
   }
 
+  /* Fullscreen mode styles for mobile gameplay */
+  body.fullscreen-mode {
+    position: fixed;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh; /* Dynamic viewport height for mobile browsers */
+    overflow: hidden;
+    -webkit-overflow-scrolling: touch;
+  }
+
   /* Game-like heading font */
   h1, h2, h3, h4, h5, h6 {
     @apply font-heading;
