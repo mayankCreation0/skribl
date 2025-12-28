@@ -75,13 +75,15 @@ jobs:
         run: |
           cat > env-vars.yaml <<EOF
           NODE_ENV: production
-          REDIS_URL: "${{ secrets.REDIS_URL }}"
-          CLIENT_URL: "${{ secrets.CLIENT_URL }}"
-          ALLOWED_ORIGINS: "${{ secrets.ALLOWED_ORIGINS }}"
+          REDIS_URL: "${{ secrets.REDIS_URL || 'redis://localhost:6379' }}"
+          CLIENT_URL: "${{ secrets.CLIENT_URL || 'https://skribl.vercel.app' }}"
+          ALLOWED_ORIGINS: "${{ secrets.ALLOWED_ORIGINS || 'https://skribl.vercel.app,https://skrible.vercel.app' }}"
           LOG_LEVEL: info
           MAX_PLAYERS_PER_ROOM: "8"
           ROOM_TTL_SECONDS: "3600"
           EOF
+          echo "📋 Environment variables configured:"
+          cat env-vars.yaml
       
       - name: Deploy to Cloud Run
         run: |
