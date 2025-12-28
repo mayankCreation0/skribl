@@ -48,12 +48,12 @@ const Game = ({ room }: { room: Room }) => {
             className="flex flex-row border-t border-white/10 bg-white/30 dark:bg-black/30 backdrop-blur-md shrink-0 min-h-0"
             style={{ height: `${100 - topHeight}%` }}
           >
-            <div className="flex-1 border-r border-white/10 overflow-hidden">
-              <Chat />
-            </div>
-
             <div className="flex-1 overflow-hidden">
               <PlayerScores />
+            </div>
+
+            <div className="flex-1 border-l border-white/10 overflow-hidden">
+              <Chat />
             </div>
           </div>
         </div>

@@ -3,7 +3,6 @@ import { socket } from "../services/socket";
 import JoinGameForm from "../features/room/JoinGameForm";
 import Game from "../features/game/Game";
 import Lobby from "../features/room/Lobby";
-import { RoomProvider } from "../context/RoomContext";
 import { ErrorBoundary } from "../components/common/ErrorBoundary";
 import { ConnectionStatus } from "../components/common/ConnectionStatus";
 import { ThemeToggle } from "../components/common/ThemeToggle";
@@ -33,11 +32,9 @@ const Home: React.FC = () => {
 
         {/* Main Content */}
         <main className={room ? "h-full w-full" : "pt-20 pb-8 px-4"}>
-          <RoomProvider>
-            {shouldShowGame && <Game room={room!} />}
-            {shouldShowLobby && <Lobby room={room!} socketId={socket.id || ""} />}
-            {!room && <JoinGameForm />}
-          </RoomProvider>
+          {shouldShowGame && <Game room={room!} />}
+          {shouldShowLobby && <Lobby room={room!} socketId={socket.id || ""} />}
+          {!room && <JoinGameForm />}
         </main>
 
         {/* Toast Notifications */}

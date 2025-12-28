@@ -3,7 +3,6 @@ import { socket } from '../../services/socket'
 import { GameEvent, RoomState } from '../../types'
 import { Button } from '../../components/ui/button'
 import { Slider } from '../../components/ui/slider'
-import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover'
 import { cn } from '../../utils/utils'
 import useIsMobile from '../../hooks/useIsMobile'
 import { useRoom } from '../../context/RoomContext'
@@ -95,6 +94,33 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
     }
   }, [flushBatchedPoints])
 
+  // Save to history function - defined early so other functions can use it
+  // Limit history to prevent memory issues
+  const MAX_HISTORY_SIZE = 20
+  
+  const saveToHistory = useCallback(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    
+    try {
+      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
+      setHistory((prev) => {
+        const newHistory = prev.slice(0, historyStep + 1)
+        newHistory.push(imageData)
+        // Keep only the last MAX_HISTORY_SIZE items to prevent memory overflow
+        if (newHistory.length > MAX_HISTORY_SIZE) {
+          return newHistory.slice(newHistory.length - MAX_HISTORY_SIZE)
+        }
+        return newHistory
+      })
+      setHistoryStep((prev) => Math.min(prev + 1, MAX_HISTORY_SIZE - 1))
+    } catch (e) {
+      console.error('Failed to save canvas history:', e)
+    }
+  }, [historyStep])
+
   // --- FLOOD FILL LOGIC ---
   const floodFill = useCallback((startX: number, startY: number, fillColor: string) => {
     const canvas = canvasRef.current;
@@ -159,18 +185,32 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
     ctx.putImageData(imageData, 0, 0);
     saveToHistory();
 
-    // Emit fill event
-    socket.emit(GameEvent.DRAW, {
-      roomId,
-      type: 'fill',
-      data: {
-        x: startX / width, // Normalized needed? maybe just normalized start
-        y: startY / height,
-        color: fillColor
-      }
-    });
+    // Emit fill event with canvas state for synchronization
+    // Use JPEG with lower quality to reduce memory usage
+    try {
+      const imageDataUrl = canvas.toDataURL('image/jpeg', 0.7); // JPEG at 70% quality uses less memory
+      socket.emit(GameEvent.DRAW, {
+        roomId,
+        type: 'fill',
+        data: {
+          imageDataUrl
+        }
+      });
+    } catch (error) {
+      console.error('Failed to send fill canvas state:', error);
+      // Fallback: just notify that a fill happened without sending full state
+      socket.emit(GameEvent.DRAW, {
+        roomId,
+        type: 'fill_signal',
+        data: {
+          x: startX / canvas.width,
+          y: startY / canvas.height,
+          color: fillColor
+        }
+      });
+    }
 
-  }, [roomId]);
+  }, [roomId, saveToHistory]);
   // --- END FLOOD FILL ---
 
   useEffect(() => {
@@ -183,7 +223,10 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
       const container = canvas.parentElement
       if (!container) return
       const rect = container.getBoundingClientRect()
-      const oldImageData = canvas.width > 0 ? ctx.getImageData(0, 0, canvas.width, canvas.height) : null
+      
+      // Only save if canvas already has content
+      const hasContent = canvas.width > 0 && canvas.height > 0
+      const oldImageData = hasContent ? ctx.getImageData(0, 0, canvas.width, canvas.height) : null
 
       canvas.width = rect.width
       canvas.height = rect.height
@@ -191,8 +234,14 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
       ctx.fillStyle = '#FFFFFF'
       ctx.fillRect(0, 0, canvas.width, canvas.height)
 
-      if (oldImageData) ctx.putImageData(oldImageData, 0, 0)
-      saveToHistory()
+      // Restore old content if it existed
+      if (oldImageData) {
+        try {
+          ctx.putImageData(oldImageData, 0, 0)
+        } catch (e) {
+          console.warn('Could not restore canvas content after resize:', e)
+        }
+      }
     }
 
     resizeCanvas()
@@ -204,20 +253,6 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
     return () => window.removeEventListener('resize', resizeCanvas)
   }, [])
 
-  const saveToHistory = useCallback(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
-    setHistory((prev) => {
-      const newHistory = prev.slice(0, historyStep + 1)
-      newHistory.push(imageData)
-      return newHistory
-    })
-    setHistoryStep((prev) => prev + 1)
-  }, [historyStep])
-
   const handleUndo = useCallback(() => {
     if (historyStep <= 0) return
     const canvas = canvasRef.current
@@ -225,9 +260,21 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
     const ctx = canvas.getContext('2d')
     if (!ctx) return
     const newStep = historyStep - 1
-    ctx.putImageData(history[newStep], 0, 0)
+    const imageData = history[newStep]
+    ctx.putImageData(imageData, 0, 0)
     setHistoryStep(newStep)
-    socket.emit(GameEvent.DRAW, { roomId, type: 'undo' })
+    
+    // Emit undo event with canvas data for synchronization
+    try {
+      const imageDataUrl = canvas.toDataURL('image/jpeg', 0.7) // JPEG to reduce memory
+      socket.emit(GameEvent.DRAW, {
+        roomId,
+        type: 'undo',
+        data: { imageDataUrl }
+      })
+    } catch (error) {
+      console.error('Failed to send undo canvas state:', error)
+    }
   }, [historyStep, history, roomId])
 
   const handleRedo = useCallback(() => {
@@ -237,9 +284,21 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
     const ctx = canvas.getContext('2d')
     if (!ctx) return
     const newStep = historyStep + 1
-    ctx.putImageData(history[newStep], 0, 0)
+    const imageData = history[newStep]
+    ctx.putImageData(imageData, 0, 0)
     setHistoryStep(newStep)
-    socket.emit(GameEvent.DRAW, { roomId, type: 'redo' })
+    
+    // Emit redo event with canvas data for synchronization
+    try {
+      const imageDataUrl = canvas.toDataURL('image/jpeg', 0.7) // JPEG to reduce memory
+      socket.emit(GameEvent.DRAW, {
+        roomId,
+        type: 'redo',
+        data: { imageDataUrl }
+      })
+    } catch (error) {
+      console.error('Failed to send redo canvas state:', error)
+    }
   }, [historyStep, history, roomId])
 
   const handleClear = useCallback(() => {
@@ -250,8 +309,8 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
     ctx.fillStyle = '#FFFFFF'
     ctx.fillRect(0, 0, canvas.width, canvas.height)
     saveToHistory()
-    socket.emit(GameEvent.DRAW, { roomId, type: 'clear' })
-  }, [roomId, saveToHistory])
+    socket.emit(GameEvent.DRAW_CLEAR)
+  }, [saveToHistory])
 
   const getCanvasPoint = useCallback((e: MouseEvent | TouchEvent): Point | null => {
     const canvas = canvasRef.current
@@ -319,7 +378,7 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
       batchTimerRef.current = setTimeout(() => { flushBatchedPoints(); batchTimerRef.current = null }, BATCH_INTERVAL)
     }
     lastPointRef.current = point
-  }, [isDrawingNow, isDrawing, getCanvasPoint, drawLine, currentColor, currentWidth, currentTool, roomId, flushBatchedPoints])
+  }, [isDrawingNow, isDrawing, getCanvasPoint, drawLine, currentColor, currentWidth, currentTool, flushBatchedPoints])
 
   const stopDrawing = useCallback(() => {
     if (!isDrawingNow) return
@@ -332,30 +391,93 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
 
   // Remote events
   useEffect(() => {
-    const handleRemoteDraw = (data: any) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const handleRemoteDraw = (data: {type?: string; data?: any; batch?: Array<{fromNormalized: NormalizedPoint; toNormalized: NormalizedPoint; color: string; width: number; tool: 'brush' | 'eraser'}>}) => {
       if (!data) return
       const canvas = canvasRef.current
       if (!canvas) return
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })
+      if (!ctx) return
 
-      if (data.type === 'fill' && data.data) {
-        // Handle remote fill
-        // Note: Coordinates are normalized 0-1
-        const x = Math.floor(data.data.x * canvas.width);
-        const y = Math.floor(data.data.y * canvas.height);
-        // We need execution of fill without emitting
-        // Re-implement simplified non-emit fill or pass flag?
-        // Basic re-implementation for now to avoid complexity of refactoring floodFill to not emit
-        // Actually best to refactor floodFill to take 'emit' boolean.
-        // For now, let's just ignore for safety or implement if critical.
-        // Implementing naive fill for remote:
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (!ctx) return;
-        // ... (reuse fill logic or call separate function)
-        return;
+      if (data.type === 'fill' && data.data?.imageDataUrl) {
+        // Handle remote fill - load the exact canvas state from the drawer for perfect sync
+        const img = new Image()
+        img.onload = () => {
+          ctx.clearRect(0, 0, canvas.width, canvas.height)
+          ctx.fillStyle = '#FFFFFF'
+          ctx.fillRect(0, 0, canvas.width, canvas.height)
+          // Draw the image to fill the entire canvas
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+          saveToHistory()
+        }
+        img.onerror = () => {
+          console.error('Failed to load fill image')
+        }
+        img.src = data.data.imageDataUrl
+        return
+      }
+
+      // Fallback for fill_signal (when memory constraints prevent sending full canvas)
+      if (data.type === 'fill_signal' && data.data) {
+        const x = Math.floor(data.data.x * canvas.width)
+        const y = Math.floor(data.data.y * canvas.height)
+        const fillColor = data.data.color
+        
+        // Perform local flood fill as fallback
+        const hexToRgb = (hex: string) => {
+          const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex)
+          return result ? {
+            r: parseInt(result[1], 16),
+            g: parseInt(result[2], 16),
+            b: parseInt(result[3], 16)
+          } : { r: 0, g: 0, b: 0 }
+        }
+
+        const targetRgb = hexToRgb(fillColor)
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
+        const { width, height, data: pixels } = imageData
+
+        const getPixelPos = (x: number, y: number) => (y * width + x) * 4
+        const startPos = getPixelPos(x, y)
+
+        const startR = pixels[startPos]
+        const startG = pixels[startPos + 1]
+        const startB = pixels[startPos + 2]
+        const startA = pixels[startPos + 3]
+
+        if (startR === targetRgb.r && startG === targetRgb.g && startB === targetRgb.b && startA === 255) return
+
+        const matchStartColor = (pos: number) => {
+          return pixels[pos] === startR && pixels[pos + 1] === startG && pixels[pos + 2] === startB && pixels[pos + 3] === startA
+        }
+
+        const colorPixel = (pos: number) => {
+          pixels[pos] = targetRgb.r
+          pixels[pos + 1] = targetRgb.g
+          pixels[pos + 2] = targetRgb.b
+          pixels[pos + 3] = 255
+        }
+
+        const queue: [number, number][] = [[x, y]]
+        while (queue.length > 0) {
+          const [px, py] = queue.shift()!
+          const pos = getPixelPos(px, py)
+          if (matchStartColor(pos)) {
+            colorPixel(pos)
+            if (px > 0) queue.push([px - 1, py])
+            if (px < width - 1) queue.push([px + 1, py])
+            if (py > 0) queue.push([px, py - 1])
+            if (py < height - 1) queue.push([px, py + 1])
+          }
+        }
+
+        ctx.putImageData(imageData, 0, 0)
+        saveToHistory()
+        return
       }
 
       if (data.type === 'draw_batch' && data.batch) {
-        data.batch.forEach((point: any) => {
+        data.batch.forEach((point) => {
           if (point.fromNormalized && point.toNormalized) {
             const from = { x: point.fromNormalized.x * canvas.width, y: point.fromNormalized.y * canvas.height }
             const to = { x: point.toNormalized.x * canvas.width, y: point.toNormalized.y * canvas.height }
@@ -365,15 +487,63 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
         return
       }
 
-      // ... (rest of remote handling)
       if (data.type === 'clear') {
-        const ctx = canvas.getContext('2d');
-        if (ctx) { ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+        ctx.fillStyle = '#FFFFFF'
+        ctx.fillRect(0, 0, canvas.width, canvas.height)
+        saveToHistory()
+        return
+      }
+
+      if (data.type === 'undo' && data.data?.imageDataUrl) {
+        // Handle remote undo - load the canvas state from the drawer
+        const img = new Image()
+        img.onload = () => {
+          ctx.clearRect(0, 0, canvas.width, canvas.height)
+          ctx.fillStyle = '#FFFFFF'
+          ctx.fillRect(0, 0, canvas.width, canvas.height)
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+          saveToHistory()
+        }
+        img.src = data.data.imageDataUrl
+        return
+      }
+
+      if (data.type === 'redo' && data.data?.imageDataUrl) {
+        // Handle remote redo - load the canvas state from the drawer
+        const img = new Image()
+        img.onload = () => {
+          ctx.clearRect(0, 0, canvas.width, canvas.height)
+          ctx.fillStyle = '#FFFFFF'
+          ctx.fillRect(0, 0, canvas.width, canvas.height)
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+          saveToHistory()
+        }
+        img.src = data.data.imageDataUrl
+        return
       }
     }
+
+    const handleTurnEnd = () => {
+      // Clear canvas when round ends
+      const canvas = canvasRef.current
+      if (!canvas) return
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return
+      ctx.fillStyle = '#FFFFFF'
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+      // Reset history
+      setHistory([])
+      setHistoryStep(-1)
+      saveToHistory()
+    }
+    
     socket.on(GameEvent.DRAW_DATA, handleRemoteDraw)
-    return () => { socket.off(GameEvent.DRAW_DATA, handleRemoteDraw) }
-  }, [drawLine]) // simplified deps
+    socket.on(GameEvent.TURN_END, handleTurnEnd)
+    return () => { 
+      socket.off(GameEvent.DRAW_DATA, handleRemoteDraw) 
+      socket.off(GameEvent.TURN_END, handleTurnEnd)
+    }
+  }, [drawLine, saveToHistory, historyStep, history])
 
   const toggleTools = () => setIsToolsOpen(!isToolsOpen)
 
@@ -416,7 +586,7 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
                     key={t.id}
                     size="icon"
                     variant={currentTool === t.id ? 'default' : 'ghost'}
-                    onClick={() => setCurrentTool(t.id as any)}
+                    onClick={() => setCurrentTool(t.id as 'brush' | 'eraser' | 'fill')}
                     className={cn("rounded-xl w-12 h-12 transition-all", currentTool === t.id && "shadow-lg scale-105")}
                   >
                     <t.icon className="h-5 w-5" />
@@ -425,6 +595,7 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
                 <div className="w-px h-8 bg-border/50" />
                 <Button size="icon" variant="ghost" onClick={handleUndo} disabled={historyStep <= 0} className="rounded-xl"><Undo2 className="h-5 w-5" /></Button>
                 <Button size="icon" variant="ghost" onClick={handleRedo} disabled={historyStep >= history.length - 1} className="rounded-xl"><Redo2 className="h-5 w-5" /></Button>
+                <Button size="icon" variant="ghost" onClick={handleClear} className="rounded-xl text-destructive hover:text-destructive hover:bg-destructive/10"><Trash2 className="h-5 w-5" /></Button>
               </div>
 
               {/* Size Slider */}
@@ -453,19 +624,6 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
                 ))}
               </div>
             </div>
-          )}
-
-          {/* Warning/Clear Button (Separate) */}
-          {isToolsOpen && (
-            <Button
-              variant="destructive"
-              size="icon"
-              onClick={handleClear}
-              className="rounded-full shadow-lg h-10 w-10 mb-2 opacity-90 hover:opacity-100"
-              title="Clear All"
-            >
-              <Trash2 className="h-5 w-5" />
-            </Button>
           )}
 
           {/* Main Toggle Button */}

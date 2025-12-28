@@ -44,17 +44,17 @@ const PlayerScores: React.FC = () => {
   });
 
   return (
-    <div className={isMobile ? "h-full flex flex-col bg-background overflow-hidden" : "w-2/4 sm:w-[300px] overflow-x-hidden h-[400px] sm:h-[650px]"}>
+    <div className={isMobile ? "h-full flex flex-col bg-white/50 dark:bg-black/50 overflow-hidden" : "w-2/4 sm:w-[300px] overflow-x-hidden h-[400px] sm:h-[650px]"}>
       {/* Rank Header for Mobile */}
       {isMobile && (
-        <div className="flex items-center gap-2 px-3 py-2 border-b border-border bg-background shrink-0">
+        <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-200 dark:border-gray-700 bg-white/80 dark:bg-black/80 shrink-0">
           <Trophy className="h-4 w-4 text-yellow-500" />
-          <h2 className="text-sm font-semibold text-foreground">RANK</h2>
+          <h2 className="text-sm font-semibold text-gray-900 dark:text-white">RANK</h2>
         </div>
       )}
 
       {!isMobile && currentRound > 0 && (
-        <p className="text-center text-primary-400 font-semibold mt-2 bg-background-paper rounded-lg py-1">
+        <p className="text-center text-purple-600 dark:text-purple-400 font-semibold mt-2 bg-white/80 dark:bg-gray-800/80 rounded-lg py-1">
           Round {currentRound} of {settings.rounds}
         </p>
       )}

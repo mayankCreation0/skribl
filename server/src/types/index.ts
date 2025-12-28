@@ -112,6 +112,7 @@ export enum GameEvent {
   DRAW = "draw",
   DRAW_CLEAR = "clear",
   DRAW_UNDO = "undo",
+  DRAW_REDO = "redo",
   GUESS = "guess",
   CHANGE_SETTIING = "changeSettings", // Keep typo for backwards compatibility
   CHANGE_SETTING = "changeSettings", // Fixed version
@@ -127,6 +128,7 @@ export enum GameEvent {
   DRAW_DATA = "drawData",
   CLEAR_DRAW = "clearDraw",
   UNDO_DRAW = "undoDraw",
+  REDO_DRAW = "redoDraw",
   GUESSED = "guessed",
   TURN_END = "turnEnded",
   CHOOSE_WORD = "chooseWord",

@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect } from 'react';
 import { Room, RoomState, GameEvent } from '../types';
 import { socket } from '../services/socket';
 import { useToast } from './use-toast';
-import { getRoomIdFromURL } from '../utils/urlManager';
+import { getRoomIdFromURL, updateURLWithRoomId } from '../utils/urlManager';
 
 export const useGameFlow = () => {
   const [room, setRoom] = useState<Room | null>(null);
@@ -17,6 +17,9 @@ export const useGameFlow = () => {
   const handleRoomJoin = useCallback((room: Room) => {
     console.log("✅ Joined Room:", room);
     setRoom(room);
+    
+    // Update URL with room ID
+    updateURLWithRoomId(room.roomId);
     
     // Determine if game is already in progress
     const isGameInProgress = room.gameState.roomState !== RoomState.NOT_STARTED;

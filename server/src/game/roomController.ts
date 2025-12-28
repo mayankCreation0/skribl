@@ -430,7 +430,7 @@ function scheduleDrawDataSave(roomId: string, room: Room) {
 
 export async function handleDrawAction(
   socket: Socket,
-  action: "DRAW" | "CLEAR" | "UNDO",
+  action: "DRAW" | "CLEAR" | "UNDO" | "REDO",
   drawData?: any
 ) {
   const room = await getRoomFromSocket(socket);
@@ -456,13 +456,19 @@ export async function handleDrawAction(
 
     case "CLEAR":
       room.gameState.drawingData = [];
-      socket.to(room.roomId).emit(GameEvent.CLEAR_DRAW);
+      socket.to(room.roomId).emit(GameEvent.DRAW_DATA, { type: 'clear' });
       await setRedisRoom(room.roomId, room);
       break;
 
     case "UNDO":
       room.gameState.drawingData.pop();
-      socket.to(room.roomId).emit(GameEvent.UNDO_DRAW);
+      socket.to(room.roomId).emit(GameEvent.DRAW_DATA, { type: 'undo' });
+      await setRedisRoom(room.roomId, room);
+      break;
+
+    case "REDO":
+      // Broadcast redo to all other players
+      socket.to(room.roomId).emit(GameEvent.DRAW_DATA, { type: 'redo' });
       await setRedisRoom(room.roomId, room);
       break;
   }

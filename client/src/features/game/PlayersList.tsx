@@ -26,8 +26,8 @@ function PlayerCard({ player, isHost, isDrawing, rank }: PlayerCardProps) {
   
   const avatarColor = colors[player.appearance[0] % colors.length]
   
-  // Get avatar URL - use player's avatarId if available, otherwise generate from playerId
-  const avatarId = player.avatarId || getAvatarForPlayer(player.playerId)
+  // Get avatar URL - use player's appearance[0] (avatarId) or fallback to generated avatar
+  const avatarId = player.appearance?.[0] || player.avatarId || getAvatarForPlayer(player.playerId)
   const avatarUrl = getAvatarUrl(avatarId)
 
   return (

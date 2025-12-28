@@ -426,18 +426,22 @@ export function setupSocket(io: Server) {
         }
         
         // Extract the actual drawing data (remove roomId from broadcast payload)
-        const dataToSend = data?.data || data;
-        if (data?.roomId) {
+        // Preserve the type field for fill, undo, redo operations
+        const dataToSend = { ...data };
+        if (dataToSend?.roomId) {
           delete dataToSend.roomId; // Don't broadcast roomId to clients
         }
         
         // Handle batched drawing data more efficiently
-        if (data?.type === 'draw_batch' && dataToSend?.batch) {
+        if (dataToSend?.type === 'draw_batch' && dataToSend?.data?.batch) {
           // Batch contains multiple draw points - broadcast as a single payload
           socket.to(roomId).emit(GameEvent.DRAW_DATA, {
             type: 'draw_batch',
-            batch: dataToSend.batch,
+            batch: dataToSend.data.batch,
           });
+        } else if (dataToSend?.type === 'fill' || dataToSend?.type === 'undo' || dataToSend?.type === 'redo') {
+          // Special operations - broadcast with type preserved
+          socket.to(roomId).emit(GameEvent.DRAW_DATA, dataToSend);
         } else {
           // Single draw point - backward compatibility
           socket.to(roomId).emit(GameEvent.DRAW_DATA, dataToSend);
@@ -456,12 +460,31 @@ export function setupSocket(io: Server) {
       }
     });
 
-    // DRAW UNDO
+    // DRAW UNDO (deprecated - handled via DRAW event with type 'undo')
     socket.on(GameEvent.DRAW_UNDO, async () => {
       try {
-        await handleDrawAction(socket, "UNDO");
+        // For backward compatibility, broadcast undo event
+        const rooms = Array.from(socket.rooms);
+        const roomId = rooms.find(r => r !== socket.id);
+        if (roomId) {
+          socket.to(roomId).emit(GameEvent.DRAW_DATA, { type: 'undo' });
+        }
       } catch (error) {
         logger.error("Error in DRAW_UNDO", { socketId: socket.id, error });
+      }
+    });
+
+    // DRAW REDO (deprecated - handled via DRAW event with type 'redo')
+    socket.on(GameEvent.DRAW_REDO, async () => {
+      try {
+        // For backward compatibility, broadcast redo event
+        const rooms = Array.from(socket.rooms);
+        const roomId = rooms.find(r => r !== socket.id);
+        if (roomId) {
+          socket.to(roomId).emit(GameEvent.DRAW_DATA, { type: 'redo' });
+        }
+      } catch (error) {
+        logger.error("Error in DRAW_REDO", { socketId: socket.id, error });
       }
     });
 

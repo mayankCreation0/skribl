@@ -12,10 +12,9 @@ import {
   Users,
   Zap,
   BookOpen,
-  Volume2,
-  VolumeX,
   Eye,
   EyeOff,
+  Info,
 } from 'lucide-react'
 
 interface GameSettingsPanelProps {
@@ -41,7 +40,6 @@ interface GameSettings {
   language: string
   wordCount: number
   hints: boolean
-  soundEnabled: boolean
   showWordLength: boolean
   customWords: string
   onlyCustomWords: boolean
@@ -71,7 +69,6 @@ export function GameSettingsPanel({ roomId, isHost, onClose, className, initialS
     language: initialSettings?.language || 'en',
     wordCount: 3,
     hints: initialSettings?.hints !== undefined ? initialSettings.hints : true,
-    soundEnabled: true,
     showWordLength: true,
     customWords: initialSettings?.customWords?.join(', ') || '',
     onlyCustomWords: initialSettings?.onlyCustomWords || false,
@@ -121,7 +118,6 @@ export function GameSettingsPanel({ roomId, isHost, onClose, className, initialS
       language: 'en',
       wordCount: 3,
       hints: true,
-      soundEnabled: true,
       showWordLength: true,
       customWords: '',
       onlyCustomWords: false,
@@ -338,47 +334,6 @@ export function GameSettingsPanel({ roomId, isHost, onClose, className, initialS
                         layout
                         className="w-5 h-5 bg-white rounded-full shadow-md m-0.5"
                         animate={{ x: settings.hints ? 24 : 0 }}
-                        transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-                      />
-                    </div>
-                  </button>
-
-                  {/* Sound */}
-                  <button
-                    disabled={!isHost}
-                    onClick={() => updateSetting('soundEnabled', !settings.soundEnabled)}
-                    className={cn(
-                      'w-full flex items-center justify-between p-4 rounded-lg border transition-all',
-                      settings.soundEnabled
-                        ? 'bg-primary/10 border-primary'
-                        : 'bg-muted border-border',
-                      isHost && 'hover:bg-accent cursor-pointer',
-                      !isHost && 'cursor-not-allowed opacity-60'
-                    )}
-                  >
-                    <div className="flex items-center gap-3">
-                      {settings.soundEnabled ? (
-                        <Volume2 className="h-5 w-5 text-primary" />
-                      ) : (
-                        <VolumeX className="h-5 w-5 text-muted-foreground" />
-                      )}
-                      <div className="text-left">
-                        <p className="font-semibold">Sound Effects</p>
-                        <p className="text-sm text-muted-foreground">
-                          Play audio for events
-                        </p>
-                      </div>
-                    </div>
-                    <div
-                      className={cn(
-                        'w-12 h-6 rounded-full transition-all',
-                        settings.soundEnabled ? 'bg-primary' : 'bg-muted'
-                      )}
-                    >
-                      <motion.div
-                        layout
-                        className="w-5 h-5 bg-white rounded-full shadow-md m-0.5"
-                        animate={{ x: settings.soundEnabled ? 24 : 0 }}
                         transition={{ type: 'spring', stiffness: 500, damping: 30 }}
                       />
                     </div>
