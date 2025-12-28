@@ -1,5 +1,6 @@
 import { io, Socket } from 'socket.io-client'
 import { getPlayerToken } from '../utils/playerStorage'
+import { toast } from '../hooks/use-toast'
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:8000'
 
@@ -69,6 +70,11 @@ class SocketService {
 
     this.socket.on('connect_error', (error) => {
       console.error('❌ Connection error:', error.message)
+      toast({
+        title: "Connection Error",
+        description: "Unable to connect to the server. Please check your internet connection.",
+        variant: "destructive",
+      })
     })
 
     this.socket.on('reconnect_attempt', (attemptNumber) => {
@@ -81,10 +87,21 @@ class SocketService {
 
     this.socket.on('reconnect_failed', () => {
       console.error('❌ Reconnection failed after maximum attempts')
+      toast({
+        title: "Connection Failed",
+        description: "Unable to reconnect to the server. Please refresh the page.",
+        variant: "destructive",
+      })
     })
 
     this.socket.on('error', (error: unknown) => {
       console.error('❌ Socket error:', error)
+      const errorMessage = typeof error === 'string' ? error : 'An unexpected server error occurred'
+      toast({
+        title: "Server Error",
+        description: errorMessage,
+        variant: "destructive",
+      })
     })
   }
 

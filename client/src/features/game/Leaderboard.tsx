@@ -7,12 +7,13 @@ import { ThemeToggle } from "../../components/common/ThemeToggle";
 import { ConnectionStatus } from "../../components/common/ConnectionStatus";
 import Lottie from 'lottie-react';
 import trophyAnimation from '../../../public/trophy.json';
+import confettiAnimation from '../../../public/confetti.json';
 
 export default function Leaderboard() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const roomId = searchParams.get("roomId");
-  const { players, currentRound, settings } = useRoom();
+  const { players, settings } = useRoom();
 
   // Sort players by score
   const sortedPlayers = [...players].sort((a, b) => b.score - a.score);
@@ -57,9 +58,19 @@ export default function Leaderboard() {
   };
 
   return (
-    <div className="h-screen flex flex-col bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-blue-500/10 dark:from-purple-900/20 dark:via-pink-900/20 dark:to-blue-900/20 overflow-hidden">
+    <div className="h-screen flex flex-col bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-blue-500/10 dark:from-purple-900/20 dark:via-pink-900/20 dark:to-blue-900/20 overflow-hidden relative">
+      {/* Confetti Animation Overlay */}
+      <div className="fixed inset-0 pointer-events-none z-50 overflow-hidden">
+        <Lottie
+          animationData={confettiAnimation}
+          loop={true}
+          autoplay={true}
+          style={{ width: '100%', height: '100%' }}
+        />
+      </div>
+
       {/* Navbar - Fixed */}
-      <header className="flex-shrink-0 bg-background/80 backdrop-blur-lg border-b border-border">
+      <header className="flex-shrink-0 bg-background/80 backdrop-blur-lg border-b border-border relative z-10">
         <div className="container mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-4">
             <h1 className="text-2xl md:text-3xl font-bold bg-gradient-to-r from-purple-600 via-pink-600 to-blue-600 bg-clip-text text-transparent font-heading">
@@ -72,7 +83,7 @@ export default function Leaderboard() {
       </header>
 
       {/* Main Content - Scrollable */}
-      <main className="flex-1 overflow-y-auto">
+      <main className="flex-1 overflow-y-auto relative z-10">
         <div className="container mx-auto max-w-4xl px-4 py-8">
           <motion.div
             initial={{ y: 20, opacity: 0 }}
@@ -96,13 +107,14 @@ export default function Leaderboard() {
                 </h2>
               </div>
               <p className="text-gray-600 dark:text-gray-400">
-                Round {currentRound} of {settings.rounds} Complete!
+                Round {settings.rounds} of {settings.rounds} Complete!
               </p>
             </div>
 
             {/* Podium - Top 3 */}
             <div className="bg-white/50 dark:bg-black/50 backdrop-blur-xl rounded-2xl border border-gray-200 dark:border-gray-700 p-6 shadow-lg">
-              <div className="flex items-end justify-center gap-3 md:gap-6 mb-6">
+              {/* Desktop Podium View */}
+              <div className="hidden md:flex items-end justify-center gap-3 md:gap-6 mb-6">
               {/* 2nd Place */}
               {topThree[1] && (
                 <motion.div
@@ -203,7 +215,7 @@ export default function Leaderboard() {
               )}
             </div>
 
-              {/* Top 3 Mobile - Vertical List */}
+              {/* Mobile Top 3 - Vertical List */}
               <div className="md:hidden space-y-3">
                 {topThree.map((player, index) => (
                   <motion.div

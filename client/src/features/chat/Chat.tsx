@@ -38,13 +38,17 @@ const Chat = () => {
   return (
     <div className={clsx(
       "flex flex-col",
-      isMobile ? "h-full bg-white/50 dark:bg-black/50" : "h-[400px] sm:h-[650px] bg-gradient-to-br from-blue-50 via-purple-50 to-pink-50 dark:from-gray-900 dark:via-purple-900/20 dark:to-blue-900/20 w-1/2 sm:w-auto"
+      isMobile ? "h-full bg-white/50 dark:bg-black/50" : "h-full"
     )}>
-      {/* Chat Header for Mobile */}
-      {isMobile && (
+      {/* Chat Header */}
+      {isMobile ? (
         <div className="flex items-center gap-2 px-3 py-1.5 border-b border-gray-200 dark:border-gray-700 bg-white/80 dark:bg-black/80 shrink-0">
           <div className="w-2 h-2 rounded-full bg-green-500"></div>
           <h2 className="text-xs font-semibold text-gray-900 dark:text-white">CHAT</h2>
+        </div>
+      ) : (
+        <div className="px-4 py-4 border-b border-gray-200 dark:border-gray-700">
+          <h2 className="text-xl font-bold text-gray-900 dark:text-white">Chat</h2>
         </div>
       )}
 
@@ -53,15 +57,15 @@ const Chat = () => {
           "overflow-y-auto transition-colors duration-200 scroll-smooth",
           isMobile 
             ? "flex-1 p-1.5 bg-white/50 dark:bg-black/50 min-h-0 scrollbar-hide" 
-            : "h-[400px] sm:h-[600px] sm:p-4 bg-white/60 dark:bg-gray-800/60 rounded-lg border-2 border-dashed border-purple-200 dark:border-purple-800",
+            : "flex-1 p-4 bg-gradient-to-br from-blue-50/30 via-purple-50/30 to-pink-50/30 dark:from-gray-900/20 dark:via-purple-900/10 dark:to-blue-900/10",
           {
             "sm:h-[715px]": myTurn && !isMobile,
           }
         )}
         ref={messagesBottomDiv}
         style={isMobile ? {
-          scrollbarWidth: 'none', /* Firefox */
-          msOverflowStyle: 'none',  /* IE and Edge */
+          scrollbarWidth: 'none',
+          msOverflowStyle: 'none',
         } : {}}
       >
         <AnimatePresence>
@@ -71,59 +75,114 @@ const Chat = () => {
         </AnimatePresence>
       </div>
 
-      {/* Input for Mobile - Full Width at Bottom */}
-      {isMobile ? (
+      {/* Input for Desktop only */}
+      {!isMobile && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
             handleSend();
           }}
-          className="flex items-center gap-2 px-2 py-2 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shrink-0"
+          className="flex items-center gap-2 p-4 border-t border-gray-200 dark:border-gray-700 bg-white/50 dark:bg-gray-900/50"
         >
           <input
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             placeholder="Type your guess here..."
             disabled={myTurn}
-            className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-500 text-xs focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex-1 px-4 py-2.5 border-2 border-gray-300 dark:border-gray-600 rounded-xl font-medium text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
           />
           <Button
             size="icon"
             onClick={handleSend}
-            type="button"
             disabled={myTurn || !message.trim()}
-            className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white shrink-0 h-9 w-9 min-w-[2.25rem] flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <SendIcon className="h-4 w-4 text-white" />
-          </Button>
-        </form>
-      ) : (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleSend();
-          }}
-          className="flex relative flex-col sm:flex-row bottom-0"
-        >
-          <input
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            placeholder="Type something fun..."
-            disabled={myTurn}
-            className="w-full p-3 pl-4 pr-12 border-2 border-purple-300 dark:border-purple-700 rounded-lg sm:rounded-sm font-medium text-gray-900 dark:text-white bg-white dark:bg-gray-800 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-          />
-          <Button
-            endIcon={<SendIcon />}
-            onClick={handleSend}
-            disabled={myTurn || !message.trim()}
-            className="rounded-lg sm:rounded-sm bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white h-10 w-10 rounded-xl disabled:opacity-50 disabled:cursor-not-allowed transition-all"
             type="button"
           >
-            Send
+            <SendIcon className="h-4 w-4" />
           </Button>
         </form>
       )}
     </div>
+  );
+};
+
+// Export both the Chat messages component and the input separately
+export const ChatMessages = () => {
+  const messagesBottomDiv = useRef<HTMLDivElement | null>(null);
+  const { messages } = useMessages();
+
+  const scrollToBottom = () => {
+    if (!messagesBottomDiv || !messagesBottomDiv.current) return;
+    messagesBottomDiv.current.scrollTop =
+      messagesBottomDiv.current?.scrollHeight;
+  };
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages]);
+
+  return (
+    <div className="flex flex-col h-full bg-white/50 dark:bg-black/50">
+      {/* Chat Header */}
+      <div className="flex items-center gap-2 px-3 py-1.5 border-b border-gray-200 dark:border-gray-700 bg-white/80 dark:bg-black/80 shrink-0">
+        <div className="w-2 h-2 rounded-full bg-green-500"></div>
+        <h2 className="text-xs font-semibold text-gray-900 dark:text-white">CHAT</h2>
+      </div>
+
+      <div
+        className="flex-1 p-1.5 bg-white/50 dark:bg-black/50 min-h-0 scrollbar-hide overflow-y-auto transition-colors duration-200 scroll-smooth"
+        ref={messagesBottomDiv}
+        style={{
+          scrollbarWidth: 'none',
+          msOverflowStyle: 'none',
+        }}
+      >
+        <AnimatePresence>
+          {messages.map((msg, index) => (
+            <Message key={index} message={msg} />
+          ))}
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+};
+
+export const ChatInput = () => {
+  const [message, setMessage] = useState<string>("");
+  const { myTurn } = useRoom();
+
+  const handleSend = () => {
+    if (message.trim()) {
+      socket.emit(GameEvent.GUESS, { guess: message });
+      setMessage("");
+    }
+  };
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        handleSend();
+      }}
+      className="flex items-center gap-2 p-2 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shrink-0 w-full"
+    >
+      <input
+        value={message}
+        onChange={(e) => setMessage(e.target.value)}
+        placeholder="Type your guess here..."
+        disabled={myTurn}
+        className="flex-1 px-3 py-2.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+      />
+      <Button
+        size="icon"
+        onClick={handleSend}
+        type="button"
+        disabled={myTurn || !message.trim()}
+        className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white shrink-0 h-10 w-10 min-w-[2.5rem] flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed rounded-lg"
+      >
+        <SendIcon className="h-4 w-4 text-white" />
+      </Button>
+    </form>
   );
 };
 

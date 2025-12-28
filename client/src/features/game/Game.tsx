@@ -1,17 +1,18 @@
 import PlayerScores from "../player/PlayerScores";
 import GameCanvas from "./GameCanvas";
-import Chat from "../chat/Chat";
+import Chat, { ChatMessages, ChatInput } from "../chat/Chat";
 import { Room } from "../../types";
 import GameHeader from "./GameHeader";
 import useIsMobile from "../../hooks/useIsMobile";
 import OverlayContent from "./OverlayContent";
 import AudioManager from "./Audio/AudioManager";
-import GuessInput from "./GuessInput";
 import MessagesContext from "../../context/MessagesContext";
 import ToastStack from "./Overlay/ToastMessage";
 import Logo from "../../components/layout/Logo";
 import useResizablePanel from "../../hooks/useResizablePanel";
 import ResizeHandle from "../../components/common/ResizeHandle";
+import { ThemeToggle } from "../../components/common/ThemeToggle";
+import { ConnectionStatus } from "../../components/common/ConnectionStatus";
 
 const Game = ({ room }: { room: Room }) => {
   const isMobile = useIsMobile();
@@ -55,41 +56,53 @@ const Game = ({ room }: { room: Room }) => {
               </div>
 
               <div className="flex-1 overflow-hidden">
-                <Chat />
+                <ChatMessages />
               </div>
             </div>
+
+            {/* Full width chat input at bottom */}
+            <ChatInput />
           </div>
         </div>
       ) : (
-        // Desktop Layout
-        <div className="flex flex-row justify-center w-full h-full p-6 gap-6 max-w-[1600px] mx-auto animate-in fade-in duration-500">
-          {/* Left Sidebar: Logo & Players */}
-          <div className="flex flex-col w-64 gap-4 shrink-0">
-            <div className="flex justify-center mb-2">
-              <Logo />
-            </div>
-            <div className="flex-1 overflow-hidden bg-white/40 dark:bg-black/40 backdrop-blur-xl rounded-2xl border border-white/20 shadow-lg p-1">
-              <PlayerScores />
-            </div>
-          </div>
-
-          {/* Center: Header & Canvas */}
-          <div className="flex flex-col flex-1 min-w-0 max-w-4xl gap-4">
-            <GameHeader />
-            <div className="relative overflow-hidden flex-1 rounded-2xl shadow-2xl border border-white/20 bg-white/5 dark:bg-black/5">
-              <GameCanvas room={room} />
-              <OverlayContent />
-              <ToastStack />
+        // Desktop Layout - 3 Column Design
+        <div className="flex flex-col h-full bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-blue-500/10 dark:from-purple-900/20 dark:via-pink-900/20 dark:to-blue-900/20">
+          {/* Header with Logo, Timer, and Controls */}
+          <div className="flex items-center justify-between px-6 py-3 bg-background/80 backdrop-blur-lg border-b border-border shrink-0">
+            {/* Logo on Left */}
+            <Logo />
+            
+            {/* Everything else on Right */}
+            <div className="flex items-center gap-4">
+              <ConnectionStatus />
+              <GameHeader />
+              <ThemeToggle />
             </div>
           </div>
 
-          {/* Right Sidebar: Chat & Guess */}
-          <div className="flex flex-col w-80 gap-4 shrink-0">
-            <div className="bg-white/40 dark:bg-black/40 backdrop-blur-xl rounded-2xl border border-white/20 shadow-lg p-4">
-              <GuessInput />
+          {/* Main Content: 3 Column Layout */}
+          <div className="flex flex-1 gap-4 p-6 overflow-hidden">
+            {/* Left Sidebar: Leaderboard */}
+            <div className="flex flex-col w-72 shrink-0">
+              <div className="flex-1 bg-white/60 dark:bg-black/60 backdrop-blur-xl rounded-2xl border border-white/30 shadow-xl overflow-hidden">
+                <PlayerScores />
+              </div>
             </div>
-            <div className="flex-1 overflow-hidden bg-white/40 dark:bg-black/40 backdrop-blur-xl rounded-2xl border border-white/20 shadow-lg overflow-hidden flex flex-col">
-              <Chat />
+
+            {/* Center: Canvas */}
+            <div className="flex flex-col flex-1 min-w-0">
+              <div className="relative flex-1 rounded-2xl overflow-hidden shadow-2xl border-4 border-white/50 bg-white dark:bg-gray-900">
+                <GameCanvas room={room} />
+                <OverlayContent />
+                <ToastStack />
+              </div>
+            </div>
+
+            {/* Right Sidebar: Chat */}
+            <div className="flex flex-col w-80 shrink-0">
+              <div className="flex-1 bg-white/60 dark:bg-black/60 backdrop-blur-xl rounded-2xl border border-white/30 shadow-xl overflow-hidden">
+                <Chat />
+              </div>
             </div>
           </div>
         </div>

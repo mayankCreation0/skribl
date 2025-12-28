@@ -1,14 +1,12 @@
 import { useState, useCallback, useEffect } from 'react';
 import { Room, RoomState, GameEvent } from '../types';
 import { socket } from '../services/socket';
-import { useToast } from './use-toast';
 import { getRoomIdFromURL, updateURLWithRoomId } from '../utils/urlManager';
 
 export const useGameFlow = () => {
   const [room, setRoom] = useState<Room | null>(null);
   const [showLobby, setShowLobby] = useState(false);
   const [showGame, setShowGame] = useState(false);
-  const { toast } = useToast();
 
   // Derived state
   const shouldShowLobby = room && showLobby && !showGame;
@@ -82,12 +80,7 @@ export const useGameFlow = () => {
     const isGameStarted = data.room.gameState.roomState !== RoomState.NOT_STARTED;
     setShowGame(isGameStarted);
     setShowLobby(!isGameStarted);
-    
-    toast({
-      title: "✅ Reconnected",
-      description: data.message || "Successfully reconnected to the room!",
-    });
-  }, [toast]);
+  }, []);
 
   // Clear room state when navigating to home page without roomId
   useEffect(() => {
@@ -122,19 +115,10 @@ export const useGameFlow = () => {
 
     function handlePlayerDisconnectedEvent(data: { playerName: string; playerId: string }) {
       console.log("⚠️ Player disconnected:", data.playerName);
-      toast({
-        title: "Player Disconnected",
-        description: `${data.playerName} lost connection. They have 60 seconds to reconnect.`,
-        variant: "default",
-      });
     }
 
     function handlePlayerReconnectedEvent(data: { playerName: string; playerId: string }) {
       console.log("🔄 Player reconnected:", data.playerName);
-      toast({
-        title: "Player Reconnected",
-        description: `${data.playerName} is back!`,
-      });
     }
 
     socket.on(GameEvent.JOINED_ROOM, handleRoomJoin);
@@ -154,7 +138,7 @@ export const useGameFlow = () => {
       socket.off(GameEvent.KICKED, handleKicked);
       socket.off(GameEvent.PLAYER_LEFT, handlePlayerLeft);
     };
-  }, [room, toast, handleRoomJoin, handleGameStarted, handleReconnected]);
+  }, [room, handleRoomJoin, handleGameStarted, handleReconnected]);
 
   return {
     room,
