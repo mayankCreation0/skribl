@@ -47,9 +47,10 @@
       ]
     }
   ],
-  "env": {
-    "NODE_ENV": "production",
-    "VITE_SERVER_URL": "https://skrible-server-621851199274.us-central1.run.app"
+  "build": {
+    "env": {
+      "VITE_SERVER_URL": "https://skrible-server-621851199274.us-central1.run.app"
+    }
   }
 }
 
