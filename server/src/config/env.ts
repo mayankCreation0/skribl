@@ -29,7 +29,7 @@ const envSchema = z.object({
     .transform((val) => {
       // If running in production and still has default, add production URLs
       if (process.env.NODE_ENV === "production" && val === "http://localhost:5173") {
-        return "http://localhost:5173,https://skribl.vercel.app,https://skrible.vercel.app";
+        return "http://localhost:5173,https://skribl.vercel.app,https://skribl.vercel.app";
       }
       return val;
     }),
