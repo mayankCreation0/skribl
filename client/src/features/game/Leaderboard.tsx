@@ -82,7 +82,7 @@ export default function Leaderboard() {
           >
             {/* Title Section with Lottie Trophy Animation */}
             <div className="text-center mb-8">
-              <div className="flex items-center justify-center gap-3 mb-2">
+              <div className="flex items-center justify-center mb-2">
                 <div className="w-16 h-16 md:w-20 md:h-20">
                   <Lottie
                     animationData={trophyAnimation}

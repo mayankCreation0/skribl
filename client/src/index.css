@@ -119,6 +119,16 @@
 }
 
 @layer utilities {
+  /* Hide scrollbar utility */
+  .scrollbar-hide {
+    -ms-overflow-style: none;  /* IE and Edge */
+    scrollbar-width: none;  /* Firefox */
+  }
+  
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;  /* Chrome, Safari, Opera */
+  }
+
   /* Game-like gradient backgrounds */
   .gradient-purple-pink {
     background: linear-gradient(135deg, hsl(var(--game-purple)) 0%, hsl(var(--game-pink)) 100%);

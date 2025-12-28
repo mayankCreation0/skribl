@@ -88,7 +88,7 @@ export const Message = ({ message }: { message: IMessage }) => {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className={`mb-1 p-1 sm:p-0 sm:px-2 sm:py-1 rounded-md ${bgClass} transition-colors duration-200 text-sm sm:text-base`}
+      className={`mb-1 p-1 sm:p-0 sm:px-2 sm:py-1 rounded-md ${bgClass} transition-colors duration-200 text-xs sm:text-base`}
     >
       {content}
     </motion.div>

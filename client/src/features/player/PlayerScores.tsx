@@ -47,9 +47,9 @@ const PlayerScores: React.FC = () => {
     <div className={isMobile ? "h-full flex flex-col bg-white/50 dark:bg-black/50 overflow-hidden" : "w-2/4 sm:w-[300px] overflow-x-hidden h-[400px] sm:h-[650px]"}>
       {/* Rank Header for Mobile */}
       {isMobile && (
-        <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-200 dark:border-gray-700 bg-white/80 dark:bg-black/80 shrink-0">
-          <Trophy className="h-4 w-4 text-yellow-500" />
-          <h2 className="text-sm font-semibold text-gray-900 dark:text-white">RANK</h2>
+        <div className="flex items-center gap-2 px-3 py-1.5 border-b border-gray-200 dark:border-gray-700 bg-white/80 dark:bg-black/80 shrink-0">
+          <Trophy className="h-3 w-3 text-yellow-500" />
+          <h2 className="text-xs font-semibold text-gray-900 dark:text-white">RANK</h2>
         </div>
       )}
 
@@ -59,7 +59,7 @@ const PlayerScores: React.FC = () => {
         </p>
       )}
       
-      <motion.ul className={isMobile ? "flex-1 overflow-y-auto p-2 space-y-1 min-h-0" : "mt-1 space-y-1"}>
+      <motion.ul className={isMobile ? "flex-1 overflow-y-auto p-1.5 space-y-1 min-h-0 scrollbar-hide" : "mt-1 space-y-1"}>
         <AnimatePresence>
           {displayers
             .sort((a, b) => b.score - a.score)

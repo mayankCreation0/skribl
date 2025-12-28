@@ -17,7 +17,7 @@ export default function PlayerCard({
   player: Player;
   index: number;
 }) {
-  const { currentPlayer, creator, mutePlayer, mutedPlayers, removeMute } =
+  const { currentPlayer, creator, mutePlayer, mutedPlayers, removeMute, players } =
     useRoom();
   const [isOpen, setIsOpen] = useState(false);
   const isPlayerSelf = player.playerId === socket.id;
@@ -26,6 +26,9 @@ export default function PlayerCard({
   // Get avatar URL - use player's appearance[0] (avatarId) or fallback to generated avatar
   const avatarId = player.appearance?.[0] || player.avatarId || getAvatarForPlayer(player.playerId);
   const avatarUrl = getAvatarUrl(avatarId);
+
+  // Find highest scorer (index 0 after sorting by score)
+  const isHighestScorer = index === 0 && players.length > 0;
 
   const handleVoteKick = () => {
     socket.emit(GameEvent.VOTE_KICK, player.playerId);
@@ -54,7 +57,7 @@ export default function PlayerCard({
         <div className="font-bold text-xs sm:text-base ablsolute left-2 top-2 flex flex-col justify-center text-gray-900 dark:text-white">
           <span>#{index + 1} </span>
           <div className="flex items-center">
-            {player.playerId === creator && (
+            {isHighestScorer && (
               <CrownIcon className="text-yellow-500 dark:text-yellow-400 mr-2" size={20} />
             )}
             {isMuted && (

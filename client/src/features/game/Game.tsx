@@ -26,8 +26,8 @@ const Game = ({ room }: { room: Room }) => {
     <MessagesContext>
       <AudioManager />
       {isMobile ? (
-        // Mobile Layout
-        <div className="flex flex-col h-full w-full overflow-hidden bg-gradient-to-br from-background via-background to-primary/5">
+        // Mobile Layout - Fixed positioning to prevent scrolling on keyboard open
+        <div className="fixed inset-0 flex flex-col bg-gradient-to-br from-background via-background to-primary/5">
           <GameHeader />
 
           <div
@@ -45,15 +45,18 @@ const Game = ({ room }: { room: Room }) => {
           />
 
           <div
-            className="flex flex-row border-t border-white/10 bg-white/30 dark:bg-black/30 backdrop-blur-md shrink-0 min-h-0"
+            className="flex flex-col border-t border-white/10 bg-white/30 dark:bg-black/30 backdrop-blur-md shrink-0 min-h-0"
             style={{ height: `${100 - topHeight}%` }}
           >
-            <div className="flex-1 overflow-hidden">
-              <PlayerScores />
-            </div>
+            {/* Player Scores and Chat in row */}
+            <div className="flex flex-row flex-1 min-h-0 overflow-hidden">
+              <div className="flex-1 overflow-hidden border-r border-white/10">
+                <PlayerScores />
+              </div>
 
-            <div className="flex-1 border-l border-white/10 overflow-hidden">
-              <Chat />
+              <div className="flex-1 overflow-hidden">
+                <Chat />
+              </div>
             </div>
           </div>
         </div>

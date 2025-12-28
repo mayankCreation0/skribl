@@ -42,9 +42,9 @@ const Chat = () => {
     )}>
       {/* Chat Header for Mobile */}
       {isMobile && (
-        <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-200 dark:border-gray-700 bg-white/80 dark:bg-black/80 shrink-0">
+        <div className="flex items-center gap-2 px-3 py-1.5 border-b border-gray-200 dark:border-gray-700 bg-white/80 dark:bg-black/80 shrink-0">
           <div className="w-2 h-2 rounded-full bg-green-500"></div>
-          <h2 className="text-sm font-semibold text-gray-900 dark:text-white">CHAT</h2>
+          <h2 className="text-xs font-semibold text-gray-900 dark:text-white">CHAT</h2>
         </div>
       )}
 
@@ -52,13 +52,17 @@ const Chat = () => {
         className={clsx(
           "overflow-y-auto transition-colors duration-200 scroll-smooth",
           isMobile 
-            ? "flex-1 p-2 bg-white/50 dark:bg-black/50 min-h-0" 
+            ? "flex-1 p-1.5 bg-white/50 dark:bg-black/50 min-h-0 scrollbar-hide" 
             : "h-[400px] sm:h-[600px] sm:p-4 bg-white/60 dark:bg-gray-800/60 rounded-lg border-2 border-dashed border-purple-200 dark:border-purple-800",
           {
             "sm:h-[715px]": myTurn && !isMobile,
           }
         )}
         ref={messagesBottomDiv}
+        style={isMobile ? {
+          scrollbarWidth: 'none', /* Firefox */
+          msOverflowStyle: 'none',  /* IE and Edge */
+        } : {}}
       >
         <AnimatePresence>
           {messages.map((msg, index) => (
@@ -67,28 +71,28 @@ const Chat = () => {
         </AnimatePresence>
       </div>
 
-      {/* Input for Mobile */}
+      {/* Input for Mobile - Full Width at Bottom */}
       {isMobile ? (
         <form
           onSubmit={(e) => {
             e.preventDefault();
             handleSend();
           }}
-          className="flex items-center gap-2 p-3 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shrink-0"
+          className="flex items-center gap-2 px-2 py-2 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shrink-0"
         >
           <input
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            placeholder="Type guess..."
+            placeholder="Type your guess here..."
             disabled={myTurn}
-            className="flex-1 p-2.5 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-500 text-xs focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:opacity-50 disabled:cursor-not-allowed"
           />
           <Button
             size="icon"
             onClick={handleSend}
             type="button"
             disabled={myTurn || !message.trim()}
-            className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white shrink-0 h-10 w-10 min-w-[2.5rem] flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
+            className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white shrink-0 h-9 w-9 min-w-[2.25rem] flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <SendIcon className="h-4 w-4 text-white" />
           </Button>
