@@ -7,7 +7,13 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
+      // Force simple-peer to use the minified build
+      'simple-peer': 'simple-peer/simplepeer.min.js',
     },
+  },
+  define: {
+    // Fix for simple-peer: global is not defined
+    global: 'globalThis',
   },
   build: {
     // Output directory
@@ -33,7 +39,7 @@ export default defineConfig({
         // Manual chunks for better code splitting
         manualChunks: {
           'react-vendor': ['react', 'react-dom', 'react-router-dom'],
-          'socket': ['socket.io-client'],
+          'socket': ['socket.io-client', 'simple-peer'],
           'ui-vendor': ['framer-motion', 'lucide-react'],
           'radix-ui': [
             '@radix-ui/react-alert-dialog',
@@ -91,6 +97,7 @@ export default defineConfig({
       'socket.io-client',
       'framer-motion',
       'zustand',
+      'simple-peer',
     ],
     exclude: ['@vite/client', '@vite/env'],
   },

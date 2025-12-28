@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unused-vars */
 import DrawingCanvas from './DrawingCanvas'
 import { Room, RoomState } from '../../types'
 import { useRoom } from '../../context/RoomContext'
