@@ -78,10 +78,29 @@ export async function endRound(
   let room = await getRedisRoom(roomId);
   if (!room) return;
 
-  clearTimers(room.roomId);
-  if (reason === RounEndReason.LEFT && room.players.length === 2) {
+  // Idempotency check: Prevent multiple simultaneous round endings
+  if (room.gameState.isRoundEnding) {
+    logger.info("Round is already ending, skipping duplicate call", {
+      roomId,
+      reason,
+    });
     return;
   }
+
+  // Set flag to indicate round is ending
+  room.gameState.isRoundEnding = true;
+  await setRedisRoom(roomId, room);
+
+  clearTimers(room.roomId);
+  if (reason === RounEndReason.LEFT && room.players.length === 2) {
+    // Reset flag before returning
+    room.gameState.isRoundEnding = false;
+    await setRedisRoom(roomId, room);
+    return;
+  }
+
+  // Store the current drawer index BEFORE incrementing
+  const previousDrawerIndex = room.gameState.currentPlayer;
 
   room.gameState.currentPlayer += 1;
 
@@ -93,13 +112,17 @@ export async function endRound(
   }
   await setRedisRoom(roomId, room);
 
-  await givePoints(roomId);
+  // Award points using the previous drawer index
+  await givePoints(roomId, previousDrawerIndex);
   room = await getRedisRoom(roomId);
   if (!room) return;
   room.gameState.drawingData = [];
   room.players = room.players.map((e) => {
     return { ...e, guessed: false, guessedAt: null };
   });
+  
+  // Reset flag after round ending is complete
+  room.gameState.isRoundEnding = false;
   await setRedisRoom(roomId, room);
 
   io.to(room.roomId).emit(GameEvent.TURN_END, room, {
@@ -111,12 +134,13 @@ export async function endRound(
   room.gameState.roomState = RoomState.CHOOSING_WORD;
   await setRedisRoom(roomId, room);
 
-  setTimeout(async () => {
+  const roundEndTimer = setTimeout(async () => {
     if (room.gameState.currentRound > room.settings.rounds) {
       return await endGame(roomId, io);
     }
     await nextRound(roomId, io);
   }, END_ROUND_TIME * 1000);
+  timers.set(roomId, roundEndTimer); // Track the timer
 }
 
 export async function guessWord(
@@ -132,10 +156,13 @@ export async function guessWord(
   if (!player) return;
 
   const currentPlayer = room.players[room.gameState.currentPlayer];
+  
+  // Normalize guess for comparison
+  const normalizedGuess = guess.toLowerCase().trim();
 
   if (
     player.playerId !== currentPlayer.playerId &&
-    room.gameState.word === guess.toLowerCase() &&
+    room.gameState.word === normalizedGuess &&
     !player.guessed
   ) {
     // Mark player as guessed
@@ -241,7 +268,8 @@ export async function wordSelected(roomId: string, word: string, io: Server) {
   if (!room) return;
   clearTimers(room.roomId);
 
-  room.gameState.word = word;
+  // CRITICAL FIX: Normalize word to lowercase for consistent comparison
+  room.gameState.word = word.toLowerCase().trim();
   room.gameState.roomState = RoomState.DRAWING;
   room.gameState.timerStartedAt = new Date();
   await setRedisRoom(room.roomId, room);
@@ -254,19 +282,19 @@ export async function wordSelected(roomId: string, word: string, io: Server) {
 
   logger.info("Word selected and drawing phase starting", {
     roomId: room.roomId,
-    word,
+    word: room.gameState.word, // Log the normalized word
     drawerId: player.playerId,
     drawerName: player.name
   });
 
-  // Send the selected word to the drawer
+  // Send the selected word to the drawer (send original casing for display)
   io.to(player.playerId).emit(GameEvent.WORD_CHOSEN, {
-    word,
+    word: word, // Send original word with proper casing to drawer
     time: room.settings.drawTime,
   });
 
-  // convert the word into array of letter lengths
-  const words_lens = convertToUnderscores(word);
+  // convert the word into array of letter lengths (use normalized word)
+  const words_lens = convertToUnderscores(room.gameState.word);
   io.to(room.roomId).except(player.playerId).emit(GameEvent.GUESS_WORD_CHOSEN, {
     word: words_lens,
     time: room.settings.drawTime,
@@ -285,31 +313,52 @@ export async function wordSelected(roomId: string, word: string, io: Server) {
   }
 }
 
-export async function givePoints(roomId: string) {
+export async function givePoints(roomId: string, drawerIndex: number) {
   const room = await getRedisRoom(roomId);
   if (!room) return;
-  const now = new Date();
+  
+  const roundStartTime = new Date(room.gameState.timerStartedAt);
   const playersWhoGuessed = room.players.filter((player) => player.guessed);
+  
   if (playersWhoGuessed.length === 0) {
-    room.players.forEach((player) => {
-      player.score += 0;
-    });
+    // No one guessed - no points awarded
     await setRedisRoom(room.roomId, room);
     return;
   }
 
-  playersWhoGuessed.forEach((player, index) => {
-    const points = 200;
-    const guessTime = Math.abs(
-      (now.getTime() - new Date(player.guessedAt ?? now).getTime()) / 1000
-    );
-    player.score += Math.round(Math.max(points - guessTime, 0));
+  // Award points to guessers based on how quickly they guessed
+  playersWhoGuessed.forEach((player) => {
+    const basePoints = 200;
+    const guessedAtTime = new Date(player.guessedAt ?? roundStartTime);
+    const guessTime = Math.abs((guessedAtTime.getTime() - roundStartTime.getTime()) / 1000);
+    
+    // Points decrease over time: 200 points at start, decreasing by 1 point per second
+    // Minimum 50 points if guessed correctly
+    const timeBasedPoints = Math.max(basePoints - guessTime, 50);
+    player.score += Math.round(timeBasedPoints);
+    
+    logger.debug("Points awarded to guesser", {
+      playerName: player.name,
+      guessTime: `${guessTime.toFixed(2)}s`,
+      pointsAwarded: Math.round(timeBasedPoints),
+    });
   });
 
-  const currentPlayer = room.players[room.gameState.currentPlayer];
-  if (!currentPlayer) return;
-  currentPlayer.score +=
-    DRAWER_POINTS + playersWhoGuessed.length * BONUS_PER_GUESS;
+  // Award points to drawer using the passed drawer index
+  const drawer = room.players[drawerIndex];
+  if (drawer) {
+    const drawerPoints = DRAWER_POINTS + playersWhoGuessed.length * BONUS_PER_GUESS;
+    drawer.score += drawerPoints;
+    
+    logger.debug("Points awarded to drawer", {
+      playerName: drawer.name,
+      drawerIndex,
+      basePoints: DRAWER_POINTS,
+      bonusPoints: playersWhoGuessed.length * BONUS_PER_GUESS,
+      totalPoints: drawerPoints,
+    });
+  }
+  
   await setRedisRoom(room.roomId, room);
 }
 
@@ -381,7 +430,7 @@ function scheduleDrawDataSave(roomId: string, room: Room) {
 
 export async function handleDrawAction(
   socket: Socket,
-  action: "DRAW" | "CLEAR" | "UNDO",
+  action: "DRAW" | "CLEAR" | "UNDO" | "REDO",
   drawData?: any
 ) {
   const room = await getRoomFromSocket(socket);
@@ -407,13 +456,19 @@ export async function handleDrawAction(
 
     case "CLEAR":
       room.gameState.drawingData = [];
-      socket.to(room.roomId).emit(GameEvent.CLEAR_DRAW);
+      socket.to(room.roomId).emit(GameEvent.DRAW_DATA, { type: 'clear' });
       await setRedisRoom(room.roomId, room);
       break;
 
     case "UNDO":
       room.gameState.drawingData.pop();
-      socket.to(room.roomId).emit(GameEvent.UNDO_DRAW);
+      socket.to(room.roomId).emit(GameEvent.DRAW_DATA, { type: 'undo' });
+      await setRedisRoom(room.roomId, room);
+      break;
+
+    case "REDO":
+      // Broadcast redo to all other players
+      socket.to(room.roomId).emit(GameEvent.DRAW_DATA, { type: 'redo' });
       await setRedisRoom(room.roomId, room);
       break;
   }
@@ -439,6 +494,11 @@ export const handlePlayerLeft = async (socket: Socket, io: Server) => {
   GameMetrics.trackPlayerLeft();
   
   if (room.players.length === 0) {
+    clearTimers(room.roomId); // Clear all timers before deletion
+    if (startGameTimers.has(room.roomId)) {
+      clearTimeout(startGameTimers.get(room.roomId));
+      startGameTimers.delete(room.roomId);
+    }
     await deleteRedisRoom(room.roomId);
     GameMetrics.trackRoomDeleted();
     return;
@@ -553,29 +613,111 @@ export async function handleNewPlayerJoin(
     return handleNewRoom(io, socket, playerData, language, false);
   }
 
+  // CRITICAL FIX: Join socket to room IMMEDIATELY after validation
+  // This ensures the socket is in the room before ANY operations or broadcasts
+  // Leave all other rooms first to prevent cross-room event contamination
+  const socketRooms = Array.from(socket.rooms);
+  socketRooms.forEach(roomToLeave => {
+    if (roomToLeave !== socket.id && roomToLeave !== roomId) {
+      socket.leave(roomToLeave);
+      logger.info("Socket left old room before join", {
+        socketId: socket.id,
+        oldRoom: roomToLeave,
+        newRoom: roomId
+      });
+    }
+  });
+
+  // Join the socket to the room NOW - before any player operations
+  socket.join(roomId);
+  (socket as any).currentRoomId = roomId;
+  
+  logger.info("Socket joined room", {
+    socketId: socket.id,
+    roomId: roomId,
+    socketRooms: Array.from(socket.rooms),
+    playerCount: room.players.length
+  });
+
   if (room.players.length >= room.settings.players) {
     socket.emit("error", "The room you're trying to join is full");
     return socket.disconnect();
   }
 
-  // Check if player with same name already exists in room (refresh/rejoin scenario)
-  const existingPlayerIndex = room.players.findIndex(
-    (p) => p.name === playerData.name
-  );
+  // Get player token from auth
+  const auth = socket.handshake.auth as { playerToken?: string };
+  const playerToken = auth?.playerToken;
+
+  // Check if player with same token already exists (reliable reconnection detection)
+  // Fallback to name matching if no token (legacy support)
+  let existingPlayerIndex = -1;
+  
+  if (playerToken) {
+    // Primary: Match by playerToken (most reliable)
+    existingPlayerIndex = room.players.findIndex(
+      (p) => p.playerToken === playerToken
+    );
+    logger.info("Checking for existing player by token", {
+      roomId: room.roomId,
+      playerToken,
+      foundPlayer: existingPlayerIndex !== -1
+    });
+  }
+  
+  if (existingPlayerIndex === -1) {
+    // Fallback: Match by name (less reliable, for legacy support)
+    existingPlayerIndex = room.players.findIndex(
+      (p) => p.name === playerData.name
+    );
+    if (existingPlayerIndex !== -1) {
+      logger.info("Found player by name (no token match)", {
+        roomId: room.roomId,
+        playerName: playerData.name
+      });
+    }
+  }
   
   let wasHost = false;
+  let isReconnection = false;
+  let newPlayer: Player; // Declare player outside if/else blocks
+  let oldSocketId: string | undefined; // Store old socket ID for logging
   
   if (existingPlayerIndex !== -1) {
     const existingPlayer = room.players[existingPlayerIndex];
     wasHost = room.creator === existingPlayer.playerId;
+    oldSocketId = existingPlayer.playerId; // Save for later logging
     
-    logger.info("Player rejoining room - removing old instance", {
-      roomId: room.roomId,
-      playerName: playerData.name,
-      oldSocketId: existingPlayer.playerId,
-      newSocketId: socket.id,
-      wasHost,
-    });
+    // Check if this is a reconnection (same player, different socket)
+    // vs. a name collision (different player, same name)
+    // If we matched by token, it's ALWAYS a reconnection
+    if (playerToken && existingPlayer.playerToken === playerToken) {
+      // Token match = definitive reconnection
+      isReconnection = true;
+      logger.info("Reconnection detected via playerToken match", {
+        roomId: room.roomId,
+        playerName: playerData.name,
+        playerToken,
+        oldSocketId: existingPlayer.playerId,
+        newSocketId: socket.id
+      });
+    } else {
+      // Name match without token - check if it's a recent disconnect (within 60 seconds)
+      const timeSinceLastSeen = existingPlayer.lastSeenAt 
+        ? Date.now() - existingPlayer.lastSeenAt.getTime()
+        : Infinity;
+      isReconnection = timeSinceLastSeen < 60000; // 60 seconds grace period
+      
+      logger.info("Player with same name found (no token match)", {
+        roomId: room.roomId,
+        playerName: playerData.name,
+        oldSocketId: existingPlayer.playerId,
+        newSocketId: socket.id,
+        wasHost,
+        isReconnection,
+        timeSinceLastSeen,
+        hasToken: !!playerToken
+      });
+    }
     
     // If they were the current drawer, end the round
     const currentPlayer = room.players[room.gameState.currentPlayer];
@@ -586,23 +728,26 @@ export async function handleNewPlayerJoin(
       await endRound(room.roomId, io, RounEndReason.LEFT);
     }
     
+    // Preserve score if reconnecting
+    const preservedScore = isReconnection ? existingPlayer.score : 0;
+    
     // Remove old player instance
     room.players.splice(existingPlayerIndex, 1);
     
     // If they were host AND room is private, handle host logic
     if (wasHost && room.isPrivate) {
-      if (room.players.length > 0) {
-        // Transfer host to someone else (don't give it back)
+      if (room.players.length > 0 && !isReconnection) {
+        // Only transfer host if NOT a reconnection
         const { transferHost } = await import("../utils/hostTransfer");
         await transferHost(room, io, existingPlayer.playerId);
-        logger.info("Host transferred after rejoin", {
+        logger.info("Host transferred after player left", {
           roomId: room.roomId,
           oldHost: existingPlayer.playerId,
         });
       } else {
-        // Host is the only player - update creator to new socket ID
+        // Reconnection or sole player - keep/update host
         room.creator = socket.id;
-        logger.info("Host rejoining as sole player - updating creator", {
+        logger.info("Host updated for reconnection", {
           roomId: room.roomId,
           oldSocketId: existingPlayer.playerId,
           newSocketId: socket.id,
@@ -613,26 +758,74 @@ export async function handleNewPlayerJoin(
     // Update room after removal
     await setRedisRoom(roomId, room);
     
-    // Notify other players that old player left
-    io.to(room.roomId).emit(GameEvent.PLAYER_LEFT, existingPlayer);
+    // Only emit PLAYER_LEFT if this is NOT a reconnection
+    if (!isReconnection) {
+      io.to(room.roomId).emit(GameEvent.PLAYER_LEFT, existingPlayer);
+    }
+    
+    // Create new player with preserved score
+    newPlayer = {
+      ...playerData,
+      score: preservedScore,
+      playerId: socket.id,
+      playerToken: playerToken, // Store token for future reconnection detection
+      guessed: false,
+      guessedAt: null,
+      lastSeenAt: new Date(), // Track activity for reconnection timeout
+    };
+
+    room.players.push(newPlayer);
+  } else {
+    // New player joining
+    newPlayer = {
+      ...playerData,
+      score: 0,
+      playerId: socket.id,
+      playerToken: playerToken, // Store token for future reconnection detection
+      guessed: false,
+      guessedAt: null,
+      lastSeenAt: new Date(), // Track activity for reconnection timeout
+    };
+
+    room.players.push(newPlayer);
   }
-
-  const player: Player = {
-    ...playerData,
-    score: 0,
-    playerId: socket.id,
-    guessed: false,
-    guessedAt: null,
-  };
-
-  room.players.push(player);
 
   await setRedisRoom(roomId, room);
 
-  socket.join(roomId);
-  (socket as any).currentRoomId = roomId; // Optional: for debugging
+  // Send the room state to the joining player
   socket.emit(GameEvent.JOINED_ROOM, room);
-  io.to(room.roomId).emit(GameEvent.PLAYER_JOINED, player);
+  
+  if (isReconnection) {
+    // For reconnections, broadcast the updated room state to ALL players
+    // This prevents duplicate players by giving everyone the authoritative state
+    logger.info("Broadcasting room state update for reconnection", {
+      roomId: room.roomId,
+      playerName: newPlayer.name,
+      oldSocketId: oldSocketId || 'unknown',
+      newSocketId: newPlayer.playerId,
+      totalPlayers: room.players.length
+    });
+    
+    // Send full room state to all other players (not the reconnecting one)
+    socket.to(room.roomId).emit(GameEvent.JOINED_ROOM, room);
+    
+    // Emit notification event for UI feedback
+    io.to(room.roomId).emit("player_reconnected", {
+      playerName: newPlayer.name,
+      playerId: newPlayer.playerId,
+    });
+  } else {
+    // For new joins, broadcast PLAYER_JOINED event
+    logger.info("Broadcasting PLAYER_JOINED event", {
+      roomId: room.roomId,
+      newPlayerName: newPlayer.name,
+      newPlayerId: newPlayer.playerId,
+      totalPlayers: room.players.length,
+      socketsInRoom: Array.from(io.sockets.adapter.rooms.get(roomId) || []).length
+    });
+    
+    io.to(room.roomId).emit(GameEvent.PLAYER_JOINED, newPlayer);
+  }
 
   // Track metrics
   GameMetrics.trackPlayerJoined();

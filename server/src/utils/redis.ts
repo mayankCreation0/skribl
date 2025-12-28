@@ -3,6 +3,8 @@ import { Languages, Room } from "../types";
 import { config } from "../config/env";
 import { logger } from "../config/logger";
 import * as inMemory from "./inMemoryStore";
+import { roomCache } from "./roomCache";
+import { redisCircuitBreaker } from "./circuitBreaker";
 
 // Create Redis client with proper configuration
 const client = new Redis(config.REDIS_URL, {
@@ -76,40 +78,61 @@ const getRoomKey = (roomId: string, isPrivate: boolean = false): string => {
 };
 
 /**
- * Get room data from Redis (or in-memory fallback)
+ * Get room data from Redis (or in-memory fallback) with caching and circuit breaker
  */
 export async function getRedisRoom(roomId: string): Promise<Room | null> {
-  try {
-    // Use in-memory fallback if Redis is not available
-    if (!redisAvailable) {
-      logger.debug("Using in-memory storage (Redis unavailable)", { roomId });
-      return await inMemory.getInMemoryRoom(roomId);
-    }
-    
-    // Try private room first
-    let data = await client.get(`${ROOM_PREFIX}${roomId}`);
-    
-    // If not found, try public room
-    if (!data) {
-      data = await client.get(`${PUBLIC_ROOM_PREFIX}${roomId}`);
-    }
-    
-    if (!data) {
-      return null;
-    }
-    
-    return JSON.parse(data);
-  } catch (error) {
-    logger.error("Error getting room from Redis, using in-memory fallback:", { roomId, error });
-    return await inMemory.getInMemoryRoom(roomId);
+  // Check cache first
+  const cachedRoom = roomCache.get(roomId);
+  if (cachedRoom) {
+    logger.debug("Room cache HIT", { roomId });
+    return cachedRoom;
   }
+
+  logger.debug("Room cache MISS", { roomId });
+
+  // Use circuit breaker for Redis calls
+  return redisCircuitBreaker.execute(
+    async () => {
+      // Use in-memory fallback if Redis is not available
+      if (!redisAvailable) {
+        throw new Error("Redis unavailable");
+      }
+      
+      // Try private room first
+      let data = await client.get(`${ROOM_PREFIX}${roomId}`);
+      
+      // If not found, try public room
+      if (!data) {
+        data = await client.get(`${PUBLIC_ROOM_PREFIX}${roomId}`);
+      }
+      
+      if (!data) {
+        return null;
+      }
+      
+      const room = JSON.parse(data);
+      // Store in cache
+      roomCache.set(roomId, room);
+      return room;
+    },
+    async () => {
+      // Fallback to in-memory
+      logger.debug("Using in-memory storage (circuit breaker)", { roomId });
+      const room = await inMemory.getInMemoryRoom(roomId);
+      if (room) roomCache.set(roomId, room);
+      return room;
+    }
+  );
 }
 
 /**
- * Set room data in Redis (or in-memory fallback) with TTL
+ * Set room data in Redis (or in-memory fallback) with TTL and caching
  */
 export async function setRedisRoom(roomId: string, roomData: Room): Promise<void> {
   try {
+    // Update cache immediately
+    roomCache.set(roomId, roomData);
+
     // Use in-memory fallback if Redis is not available
     if (!redisAvailable) {
       logger.debug("Using in-memory storage (Redis unavailable)", { roomId });
@@ -130,10 +153,13 @@ export async function setRedisRoom(roomId: string, roomData: Room): Promise<void
 }
 
 /**
- * Delete room from Redis (or in-memory fallback)
+ * Delete room from Redis (or in-memory fallback) and cache
  */
 export async function deleteRedisRoom(roomId: string): Promise<void> {
   try {
+    // Delete from cache
+    roomCache.delete(roomId);
+
     if (!redisAvailable) {
       return await inMemory.deleteInMemoryRoom(roomId);
     }

@@ -181,5 +181,20 @@ export function hasStoredPlayerData(): boolean {
   }
 }
 
-
+// Clear only session data (not profile) - useful when joining a different room
+export function clearSessionData(): void {
+  if (!isLocalStorageAvailable()) return;
+  
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored) {
+      const data: StoredPlayerData = JSON.parse(stored);
+      delete data.session;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      console.log('🧹 Cleared session data (kept profile)');
+    }
+  } catch (e) {
+    console.error('Error clearing session data:', e);
+  }
+}
 

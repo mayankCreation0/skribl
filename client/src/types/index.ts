@@ -8,6 +8,7 @@ export enum GameEvent {
   DRAW = "draw",
   DRAW_CLEAR = "clear",
   DRAW_UNDO = "undo",
+  DRAW_REDO = "redo",
   GUESS = "guess",
   MESSAGE = "message",
   CORRECT_GUESS = "correctGuess",
@@ -29,6 +30,7 @@ export enum GameEvent {
   DRAW_DATA = "drawData",
   CLEAR_DRAW = "clearDraw",
   UNDO_DRAW = "undoDraw",
+  REDO_DRAW = "redoDraw",
   GUESSED = "guessed",
   TURN_END = "turnEnded",
   CHOOSE_WORD = "chooseWord",
@@ -59,6 +61,7 @@ export interface Player extends PlayerData {
   guessed?: boolean;
   guessedAt?: Date | null;
   color?: string;
+  avatarId?: number; // Avatar ID (1-51) for Gartic-style avatars
 }
 
 export interface DrawData {

@@ -12,11 +12,11 @@ export const HINTS_TIME = 10;
 
 export const DEFAULT_GAME_SETTINGS: Settings = {
   players: 8,
-  rounds: 1,
+  rounds: 5,        // Changed from 1 to 5
   drawTime: 60,
   customWords: [],
   onlyCustomWords: false,
   language: Languages.en,
-  wordCount: 3,
-  hints: 2,
+  wordCount: 3,     // Minimum 3 words for guessing
+  hints: 2,         // Show hints up to 2 letters
 };

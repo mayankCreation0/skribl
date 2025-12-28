@@ -1,6 +1,6 @@
 import { Server, Socket } from "socket.io";
 import { getRoomFromSocket } from "../game/gameController";
-import { GameEvent, Languages, PlayerData, Settings } from "../types";
+import { GameEvent, Languages, PlayerData, Settings, RoomState } from "../types";
 import {
   endGame,
   endRound,
@@ -25,13 +25,14 @@ import {
   voteKickSchema,
   safeValidate,
 } from "../utils/validation";
-import { extendRoomTTL } from "../utils/redis";
+import { extendRoomTTL, getRedisRoom, setRedisRoom, deleteRedisRoom } from "../utils/redis";
 import { GameMetrics } from "../utils/metrics";
 import { AntiCheat } from "../utils/antiCheat";
 import { 
   storeReconnectionData, 
   handleReconnection, 
-  getReconnectionData 
+  getReconnectionData,
+  clearReconnectionData
 } from "../utils/reconnection";
 import { 
   checkExistingSession, 
@@ -48,6 +49,11 @@ const MAX_REQUESTS_PER_WINDOW = 50;
 const guessRateLimits = new Map<string, { count: number; resetTime: number }>();
 const GUESS_RATE_LIMIT_WINDOW = 1000; // 1 second
 const MAX_GUESS_REQUESTS_PER_WINDOW = 5;
+
+// Specific rate limits for drawing actions
+const drawRateLimits = new Map<string, { count: number; resetTime: number }>();
+const DRAW_RATE_LIMIT_WINDOW = 1000; // 1 second
+const MAX_DRAW_REQUESTS_PER_WINDOW = 120; // Allow 120 draw events per second (2x 60 FPS)
 
 function checkRateLimit(socketId: string): boolean {
   const now = Date.now();
@@ -78,6 +84,25 @@ function checkGuessRateLimit(socketId: string): boolean {
 
   if (limit.count >= MAX_GUESS_REQUESTS_PER_WINDOW) {
     GameMetrics.trackRateLimitHit();
+    return false;
+  }
+
+  limit.count++;
+  return true;
+}
+
+function checkDrawRateLimit(socketId: string): boolean {
+  const now = Date.now();
+  const limit = drawRateLimits.get(socketId);
+
+  if (!limit || now > limit.resetTime) {
+    drawRateLimits.set(socketId, { count: 1, resetTime: now + DRAW_RATE_LIMIT_WINDOW });
+    return true;
+  }
+
+  if (limit.count >= MAX_DRAW_REQUESTS_PER_WINDOW) {
+    GameMetrics.trackRateLimitHit();
+    logger.warn("Draw rate limit exceeded", { socketId });
     return false;
   }
 
@@ -116,23 +141,31 @@ export function setupSocket(io: Server) {
     logger.info("User connected", { 
       socketId: socket.id, 
       ip: clientIP,
-      hasPlayerToken: !!auth?.playerToken 
+      hasPlayerToken: !!auth?.playerToken,
+      referer: socket.handshake.headers.referer,
+      origin: socket.handshake.headers.origin
     });
     
-    // Check for reconnection attempt
+    // DISABLED AUTOMATIC RECONNECTION ON CONNECT
+    // Reason: Server-side URL parsing from headers is unreliable and causes
+    // users to join wrong rooms. Instead, let the client handle reconnection
+    // explicitly through JOIN_ROOM events.
+    //
+    // If reconnection data exists, we log it but don't act on it automatically.
+    // The client will send JOIN_ROOM with the correct roomId if needed.
     if (auth?.playerToken) {
       const reconnectionData = await getReconnectionData(auth.playerToken);
       
       if (reconnectionData) {
-        // Attempt automatic reconnection
-        const success = await handleReconnection(socket, reconnectionData.playerData.playerId, io);
-        if (success) {
-          logger.info("Auto-reconnection successful", { 
-            socketId: socket.id,
-            playerToken: auth.playerToken 
-          });
-          // Socket is now reconnected, continue with normal handlers
-        }
+        logger.info("Found reconnection data (not auto-reconnecting)", {
+          socketId: socket.id,
+          savedRoomId: reconnectionData.roomId,
+          playerToken: auth.playerToken,
+          note: "Client will send explicit JOIN_ROOM if user wants to join"
+        });
+        
+        // DO NOT auto-reconnect here
+        // Let the client decide via explicit JOIN_ROOM event
       }
     }
 
@@ -162,6 +195,15 @@ export function setupSocket(io: Server) {
         isPrivate?: boolean
       ) => {
         try {
+          logger.info("JOIN_ROOM event received", {
+            socketId: socket.id,
+            playerName: playerData?.name,
+            requestedRoomId: roomId,
+            isPrivate,
+            language,
+            currentRooms: Array.from(socket.rooms)
+          });
+
           // Track room join for anti-cheat
           if (!AntiCheat.trackRoomJoin(socket.id)) {
             socket.emit("error", "Too many room joins. Please slow down.");
@@ -181,6 +223,12 @@ export function setupSocket(io: Server) {
           // Validate language
           const langValidation = safeValidate(languageSchema, language);
           if (!langValidation.success) {
+            logger.error("Language validation failed", {
+              socketId: socket.id,
+              receivedLanguage: language,
+              languageType: typeof language,
+              validationError: langValidation.error.issues
+            });
             socket.emit("error", "Invalid language selection");
             GameMetrics.trackValidationError("language");
             return;
@@ -208,6 +256,12 @@ export function setupSocket(io: Server) {
               });
             }
             
+            logger.info("Creating new room for player", {
+              socketId: socket.id,
+              playerName: playerValidation.data.name,
+              isPrivate
+            });
+            
             await handleNewRoom(
               io,
               socket,
@@ -216,6 +270,26 @@ export function setupSocket(io: Server) {
               isPrivate
             );
           } else {
+            // User is explicitly joining an existing room, clear old reconnection data
+            if (auth?.playerToken) {
+              const oldReconnectionData = await getReconnectionData(auth.playerToken);
+              if (oldReconnectionData && oldReconnectionData.roomId !== roomId) {
+                await clearReconnectionData(auth.playerToken);
+                logger.info("Cleared reconnection data for joining different room", { 
+                  socketId: socket.id,
+                  playerToken: auth.playerToken,
+                  oldRoom: oldReconnectionData.roomId,
+                  newRoom: roomId
+                });
+              }
+            }
+            
+            logger.info("Player joining existing room", {
+              socketId: socket.id,
+              playerName: playerValidation.data.name,
+              roomId
+            });
+            
             await handleNewPlayerJoin(
               roomId,
               socket,
@@ -230,6 +304,12 @@ export function setupSocket(io: Server) {
             const room = await getRoomFromSocket(socket);
             if (room) {
               registerSession(auth.playerToken, socket.id, room.roomId);
+              logger.info("JOIN_ROOM completed successfully", {
+                socketId: socket.id,
+                roomId: room.roomId,
+                playerCount: room.players.length,
+                socketRooms: Array.from(socket.rooms)
+              });
             }
           }
         } catch (error) {
@@ -245,23 +325,45 @@ export function setupSocket(io: Server) {
         const room = await getRoomFromSocket(socket);
         if (!room) {
           socket.emit("error", "Room not found");
+          logger.error("START_GAME: Room not found", { socketId: socket.id });
           return;
         }
+
+        logger.info("START_GAME attempt", {
+          socketId: socket.id,
+          roomId: room.roomId,
+          playersCount: room.players.length,
+          players: room.players.map(p => ({ name: p.name, id: p.playerId })),
+          creator: room.creator,
+          isCreator: room.creator === socket.id,
+          currentRound: room.gameState.currentRound
+        });
 
         // Check permissions
         if (room.creator !== socket.id) {
           socket.emit("error", "You are not the host");
-          logger.warn("Non-host tried to start game", { socketId: socket.id, roomId: room.roomId });
+          logger.warn("Non-host tried to start game", { 
+            socketId: socket.id, 
+            roomId: room.roomId,
+            actualCreator: room.creator,
+            attemptedBy: socket.id
+          });
           return;
         }
 
         if (room.gameState.currentRound !== 0) {
           socket.emit("error", "Game already started");
+          logger.warn("Game already started", { roomId: room.roomId });
           return;
         }
 
         if (room.players.length < 2) {
           socket.emit("error", "At least 2 players required to join game");
+          logger.error("START_GAME: Not enough players", {
+            roomId: room.roomId,
+            playersCount: room.players.length,
+            players: room.players.map(p => p.name)
+          });
           return;
         }
 
@@ -277,16 +379,22 @@ export function setupSocket(io: Server) {
         }
 
         await startGame(room, io);
-        logger.info("Game started", { roomId: room.roomId, players: room.players.length });
+        logger.info("Game started successfully", { roomId: room.roomId, players: room.players.length });
       } catch (error) {
         logger.error("Error in START_GAME", { socketId: socket.id, error });
         socket.emit("error", "Failed to start game");
       }
     });
 
-    // DRAW with NO validation or restrictions - completely unrestricted
+    // DRAW with rate limiting and validation
     socket.on(GameEvent.DRAW, async (drawData: unknown) => {
       try {
+        // Check rate limit
+        if (!checkDrawRateLimit(socket.id)) {
+          // Silently drop - drawing is high-frequency, no need to error
+          return;
+        }
+        
         // Extract roomId from the data payload or socket rooms
         const data = drawData as any;
         let roomId = data?.roomId;
@@ -302,14 +410,42 @@ export function setupSocket(io: Server) {
           return;
         }
         
+        // Verify player is current drawer (anti-cheat)
+        const room = await getRoomFromSocket(socket);
+        if (room && room.gameState.roomState === RoomState.DRAWING) {
+          const currentDrawer = room.players[room.gameState.currentPlayer];
+          if (currentDrawer?.playerId !== socket.id) {
+            logger.warn("Non-drawer attempting to draw", { 
+              socketId: socket.id, 
+              roomId,
+              actualDrawer: currentDrawer?.playerId 
+            });
+            // Don't call flagSuspicious directly as it's private, just return
+            return;
+          }
+        }
+        
         // Extract the actual drawing data (remove roomId from broadcast payload)
-        const dataToSend = data?.data || data;
-        if (data?.roomId) {
+        // Preserve the type field for fill, undo, redo operations
+        const dataToSend = { ...data };
+        if (dataToSend?.roomId) {
           delete dataToSend.roomId; // Don't broadcast roomId to clients
         }
         
-        // Broadcast immediately to all other users in the room
-        socket.to(roomId).emit(GameEvent.DRAW_DATA, dataToSend);
+        // Handle batched drawing data more efficiently
+        if (dataToSend?.type === 'draw_batch' && dataToSend?.data?.batch) {
+          // Batch contains multiple draw points - broadcast as a single payload
+          socket.to(roomId).emit(GameEvent.DRAW_DATA, {
+            type: 'draw_batch',
+            batch: dataToSend.data.batch,
+          });
+        } else if (dataToSend?.type === 'fill' || dataToSend?.type === 'undo' || dataToSend?.type === 'redo') {
+          // Special operations - broadcast with type preserved
+          socket.to(roomId).emit(GameEvent.DRAW_DATA, dataToSend);
+        } else {
+          // Single draw point - backward compatibility
+          socket.to(roomId).emit(GameEvent.DRAW_DATA, dataToSend);
+        }
       } catch (error) {
         logger.error("Error in DRAW event", { socketId: socket.id, error });
       }
@@ -324,12 +460,31 @@ export function setupSocket(io: Server) {
       }
     });
 
-    // DRAW UNDO
+    // DRAW UNDO (deprecated - handled via DRAW event with type 'undo')
     socket.on(GameEvent.DRAW_UNDO, async () => {
       try {
-        await handleDrawAction(socket, "UNDO");
+        // For backward compatibility, broadcast undo event
+        const rooms = Array.from(socket.rooms);
+        const roomId = rooms.find(r => r !== socket.id);
+        if (roomId) {
+          socket.to(roomId).emit(GameEvent.DRAW_DATA, { type: 'undo' });
+        }
       } catch (error) {
         logger.error("Error in DRAW_UNDO", { socketId: socket.id, error });
+      }
+    });
+
+    // DRAW REDO (deprecated - handled via DRAW event with type 'redo')
+    socket.on(GameEvent.DRAW_REDO, async () => {
+      try {
+        // For backward compatibility, broadcast redo event
+        const rooms = Array.from(socket.rooms);
+        const roomId = rooms.find(r => r !== socket.id);
+        if (roomId) {
+          socket.to(roomId).emit(GameEvent.DRAW_DATA, { type: 'redo' });
+        }
+      } catch (error) {
+        logger.error("Error in DRAW_REDO", { socketId: socket.id, error });
       }
     });
 
@@ -458,6 +613,32 @@ export function setupSocket(io: Server) {
       }
     });
 
+    // LEAVE ROOM - Handle explicit room leaving
+    socket.on(GameEvent.LEAVE_ROOM, async () => {
+      try {
+        logger.info("User explicitly leaving room", { socketId: socket.id });
+        
+        // Get all rooms this socket is in
+        const socketRooms = Array.from(socket.rooms);
+        
+        // Leave all rooms except the socket's own room
+        socketRooms.forEach(roomId => {
+          if (roomId !== socket.id) {
+            socket.leave(roomId);
+            logger.info("Socket left room", {
+              socketId: socket.id,
+              roomId
+            });
+          }
+        });
+        
+        // Handle player leaving logic for the game room
+        await handlePlayerLeft(socket, io);
+      } catch (error) {
+        logger.error("Error in LEAVE_ROOM", { socketId: socket.id, error });
+      }
+    });
+
     // DISCONNECT
     socket.on(GameEvent.DISCONNECT, async () => {
       try {
@@ -469,8 +650,14 @@ export function setupSocket(io: Server) {
         const room = await getRoomFromSocket(socket);
         const player = room?.players.find((p) => p.playerId === socket.id);
 
-        // Store reconnection data if player was in a game
+        // Update lastSeenAt timestamp for reconnection timeout tracking
         if (room && player) {
+          player.lastSeenAt = new Date();
+          await setRedisRoom(room.roomId, room);
+        }
+
+        // Store reconnection data if player was in a game
+        if (room && player && auth?.playerToken) {
           await storeReconnectionData(socket, room, player);
           
           // Don't immediately remove player - give grace period
@@ -480,17 +667,48 @@ export function setupSocket(io: Server) {
             playerId: socket.id,
           });
           
-          // Set timeout to actually remove player if they don't reconnect
+          // Schedule removal after grace period using playerToken
           setTimeout(async () => {
-            // Check if player reconnected
-            const currentRoom = await getRoomFromSocket(socket);
-            if (!currentRoom) {
-              // Player didn't reconnect, remove them
-              await handlePlayerLeft(socket, io);
+            // Check if player reconnected by looking up their token
+            const reconnectionData = await getReconnectionData(auth.playerToken!);
+            
+            if (reconnectionData) {
+              // Player never reconnected, remove them
+              const currentRoom = await getRedisRoom(reconnectionData.roomId);
+              if (currentRoom) {
+                // Find player by old socket ID and remove
+                const playerIndex = currentRoom.players.findIndex(
+                  (p) => p.playerId === socket.id
+                );
+                
+                if (playerIndex !== -1) {
+                  const removedPlayer = currentRoom.players[playerIndex];
+                  currentRoom.players.splice(playerIndex, 1);
+                  
+                  await setRedisRoom(currentRoom.roomId, currentRoom);
+                  
+                  io.to(currentRoom.roomId).emit(GameEvent.PLAYER_LEFT, removedPlayer);
+                  
+                  logger.info("Player removed after grace period", {
+                    playerName: removedPlayer.name,
+                    socketId: socket.id,
+                    roomId: currentRoom.roomId
+                  });
+                  
+                  // Clean up empty rooms
+                  if (currentRoom.players.length === 0) {
+                    await deleteRedisRoom(currentRoom.roomId);
+                  }
+                }
+              }
+              
+              // Clear reconnection data
+              await clearReconnectionData(auth.playerToken!);
             }
-          }, 60 * 1000); // 60 second grace period
+            // If reconnectionData is null, player already reconnected successfully
+          }, 60 * 1000); // 60 second grace period (matches RECONNECTION_TTL)
         } else {
-          // Not in a game, remove immediately
+          // Not in a game or no token, remove immediately
           await handlePlayerLeft(socket, io);
         }
 
@@ -505,6 +723,7 @@ export function setupSocket(io: Server) {
         // Clean up rate limits
         socketRateLimits.delete(socket.id);
         guessRateLimits.delete(socket.id);
+        drawRateLimits.delete(socket.id);
 
         // Clean up anti-cheat data after some time
         setTimeout(() => {

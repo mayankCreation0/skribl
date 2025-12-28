@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useRoom } from "../../context/RoomContext";
 import { EndTurnData, GameEvent, RoomState } from "../../types";
-import { socket } from "../../services/socket-handler";
+import { socket } from "../../services/socket";
 import ChoosingWord from "./Overlay/ChoosingWord";
 import WordSelector from "./Overlay/WordSelector";
 import Winners from "./Overlay/Winners";

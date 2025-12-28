@@ -1,21 +1,39 @@
-import React from 'react'
-import { useSocketStore } from '@/store/socketStore'
+import React, { useState, useEffect } from 'react'
 import { Wifi, WifiOff, Loader2 } from 'lucide-react'
 import { cn } from '@/utils/utils'
 import { motion, AnimatePresence } from 'framer-motion'
+import { socket } from '@/services/socket'
 
 export function ConnectionStatus() {
-  const { status, latency, error } = useSocketStore()
+  const [status, setStatus] = useState<'connected' | 'disconnected' | 'connecting'>('connecting')
+
+  useEffect(() => {
+    const handleConnect = () => setStatus('connected')
+    const handleDisconnect = () => setStatus('disconnected')
+    
+    // Set initial status
+    if (socket.connected) {
+      setStatus('connected')
+    } else {
+      setStatus('connecting')
+    }
+
+    socket.on('connect', handleConnect)
+    socket.on('disconnect', handleDisconnect)
+
+    return () => {
+      socket.off('connect', handleConnect)
+      socket.off('disconnect', handleDisconnect)
+    }
+  }, [])
 
   const getStatusColor = () => {
     switch (status) {
       case 'connected':
         return 'bg-success'
       case 'connecting':
-      case 'reconnecting':
         return 'bg-yellow-500'
       case 'disconnected':
-      case 'error':
         return 'bg-destructive'
       default:
         return 'bg-muted'
@@ -25,15 +43,11 @@ export function ConnectionStatus() {
   const getStatusText = () => {
     switch (status) {
       case 'connected':
-        return `Connected${latency > 0 ? ` • ${latency}ms` : ''}`
+        return 'Connected'
       case 'connecting':
         return 'Connecting...'
-      case 'reconnecting':
-        return 'Reconnecting...'
       case 'disconnected':
         return 'Disconnected'
-      case 'error':
-        return error || 'Connection Error'
       default:
         return 'Unknown'
     }
@@ -44,10 +58,8 @@ export function ConnectionStatus() {
       case 'connected':
         return <Wifi className="h-4 w-4" />
       case 'connecting':
-      case 'reconnecting':
         return <Loader2 className="h-4 w-4 animate-spin" />
       case 'disconnected':
-      case 'error':
         return <WifiOff className="h-4 w-4" />
       default:
         return null
@@ -84,14 +96,32 @@ export function ConnectionStatus() {
 
 // Mini status indicator for header
 export function ConnectionIndicator() {
-  const { status, latency } = useSocketStore()
+  const [status, setStatus] = useState<'connected' | 'disconnected' | 'connecting'>('connecting')
+
+  useEffect(() => {
+    const handleConnect = () => setStatus('connected')
+    const handleDisconnect = () => setStatus('disconnected')
+    
+    if (socket.connected) {
+      setStatus('connected')
+    } else {
+      setStatus('connecting')
+    }
+
+    socket.on('connect', handleConnect)
+    socket.on('disconnect', handleDisconnect)
+
+    return () => {
+      socket.off('connect', handleConnect)
+      socket.off('disconnect', handleDisconnect)
+    }
+  }, [])
 
   const getStatusColor = () => {
     switch (status) {
       case 'connected':
         return 'bg-success'
       case 'connecting':
-      case 'reconnecting':
         return 'bg-yellow-500'
       default:
         return 'bg-destructive'
@@ -105,9 +135,6 @@ export function ConnectionIndicator() {
         getStatusColor(),
         status === 'connected' ? 'animate-pulse' : ''
       )} />
-      {status === 'connected' && latency > 0 && (
-        <span>{latency}ms</span>
-      )}
     </div>
   )
 }

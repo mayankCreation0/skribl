@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { socket } from '../../services/socket-handler'
+import { socket } from '../../services/socket'
 import { GameEvent, Message } from '../../types'
 import { Button } from '../../components/ui/button'
 import { ScrollArea } from '../../components/ui/scroll-area'

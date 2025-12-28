@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { GameEvent, Languages, Settings, SettingValue } from "../../types";
-import { socket } from "../../services/socket-handler";
+import { socket } from "../../services/socket";
 import { useRoom } from "../../context/RoomContext";
 import RoomLink from "../room/RoomLink";
 import { Button } from "../../components/ui/button";

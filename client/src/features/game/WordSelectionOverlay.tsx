@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Button } from '@/components/ui/button'
-import { socket } from '@/services/socket-handler'
+import { socket } from '@/services/socket'
 import { GameEvent } from '@/types'
 import { cn } from '@/utils/utils'
 import { Sparkles, Clock } from 'lucide-react'

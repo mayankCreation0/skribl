@@ -33,9 +33,11 @@ export enum RounEndReason {
 
 export interface Player extends PlayerData {
   playerId: string;
+  playerToken?: string; // UUID for reliable reconnection detection
   score: number;
   guessed: boolean;
   guessedAt: Date | null;
+  lastSeenAt?: Date; // Track last activity for reconnection timeout
 }
 
 export interface GameState {
@@ -47,6 +49,7 @@ export interface GameState {
   hintLetters: GuessedLetters[];
   roomState: RoomState;
   timerStartedAt: Date;
+  isRoundEnding?: boolean; // Flag to prevent multiple simultaneous round endings
 }
 
 export interface GuessedLetters {
@@ -109,6 +112,7 @@ export enum GameEvent {
   DRAW = "draw",
   DRAW_CLEAR = "clear",
   DRAW_UNDO = "undo",
+  DRAW_REDO = "redo",
   GUESS = "guess",
   CHANGE_SETTIING = "changeSettings", // Keep typo for backwards compatibility
   CHANGE_SETTING = "changeSettings", // Fixed version
@@ -124,6 +128,7 @@ export enum GameEvent {
   DRAW_DATA = "drawData",
   CLEAR_DRAW = "clearDraw",
   UNDO_DRAW = "undoDraw",
+  REDO_DRAW = "redoDraw",
   GUESSED = "guessed",
   TURN_END = "turnEnded",
   CHOOSE_WORD = "chooseWord",

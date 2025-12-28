@@ -16,7 +16,7 @@ import {
   Settings,
   SettingValue,
 } from "../types";
-import { socket } from "../services/socket-handler";
+import { socket } from "../services/socket";
 
 interface RoomContextValue {
   roomId: string;
