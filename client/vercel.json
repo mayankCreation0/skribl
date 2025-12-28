@@ -46,11 +46,6 @@
         }
       ]
     }
-  ],
-  "build": {
-    "env": {
-      "VITE_SERVER_URL": "https://skrible-server-621851199274.us-central1.run.app"
-    }
-  }
+  ]
 }
 
