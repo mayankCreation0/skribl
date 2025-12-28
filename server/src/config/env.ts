@@ -16,8 +16,23 @@ const envSchema = z.object({
   REDIS_DB: z.string().default("0").transform(Number),
   
   // CORS
+  // CLIENT_URL: Primary client URL for development
   CLIENT_URL: z.string().url().default("http://localhost:5173"),
-  ALLOWED_ORIGINS: z.string().default("http://localhost:5173,https://skribl.vercel.app,https://skrible.vercel.app"),
+  
+  // ALLOWED_ORIGINS: Comma-separated list of allowed origins for CORS
+  // Set this in production via environment variable
+  // Example: ALLOWED_ORIGINS="https://skribl.vercel.app,https://skrible.vercel.app"
+  // Use "*" to allow all origins (not recommended for production)
+  ALLOWED_ORIGINS: z
+    .string()
+    .default("http://localhost:5173")
+    .transform((val) => {
+      // If running in production and still has default, add production URLs
+      if (process.env.NODE_ENV === "production" && val === "http://localhost:5173") {
+        return "http://localhost:5173,https://skribl.vercel.app,https://skrible.vercel.app";
+      }
+      return val;
+    }),
   
   // Security
   RATE_LIMIT_WINDOW_MS: z.string().default("60000").transform(Number),
@@ -56,7 +71,27 @@ export const config = validateEnv();
 
 // Helper to get allowed origins as array
 export const getAllowedOrigins = (): string[] => {
-  return config.ALLOWED_ORIGINS.split(",").map((origin) => origin.trim());
+  const origins = config.ALLOWED_ORIGINS.split(",").map((origin) => origin.trim());
+  
+  // Log allowed origins in development for debugging
+  if (config.NODE_ENV === "development") {
+    console.log("📋 Allowed CORS origins:", origins);
+  }
+  
+  return origins;
+};
+
+// Helper to check if origin is allowed
+export const isOriginAllowed = (origin: string | undefined): boolean => {
+  if (!origin) return true; // Allow requests with no origin (mobile apps, curl, etc.)
+  
+  const allowedOrigins = getAllowedOrigins();
+  
+  // Check for wildcard
+  if (allowedOrigins.includes("*")) return true;
+  
+  // Check for exact match
+  return allowedOrigins.includes(origin);
 };
 
 // Export for easy access
