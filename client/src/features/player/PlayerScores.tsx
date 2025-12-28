@@ -65,7 +65,7 @@ const PlayerScores: React.FC = () => {
         </div>
       )}
       
-      <motion.ul className={isMobile ? "flex-1 overflow-y-auto p-1.5 space-y-1 min-h-0 scrollbar-hide" : "flex-1 overflow-y-auto p-4 space-y-2"}>
+      <motion.div className={isMobile ? "flex-1 overflow-hidden space-y-1 min-h-0 " : "flex-1 overflow-y-auto p-1 space-y-2"}>
         <AnimatePresence>
           {displayers
             .sort((a, b) => b.score - a.score)
@@ -73,7 +73,7 @@ const PlayerScores: React.FC = () => {
               <PlayerCard key={player.playerId} player={player} index={index} />
             ))}
         </AnimatePresence>
-      </motion.ul>
+      </motion.div>
     </div>
   );
 };

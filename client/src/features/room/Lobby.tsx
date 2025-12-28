@@ -7,6 +7,8 @@ import { Settings, Users, Copy, MessageCircle, Check, Info, Play } from "lucide-
 import { Avatar } from "../../components/ui/avatar";
 import { cn } from "../../utils/utils";
 import { getAvatarUrl, getAvatarForPlayer } from "../../utils/avatarUtils";
+import PlayerVoiceControls from "../voice/PlayerVoiceControls";
+import GlobalSpeakerControl from "../voice/GlobalSpeakerControl";
 
 interface LobbyProps {
   room: Room;
@@ -586,11 +588,14 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
                 {room.players.length}/{room.settings.players}
               </span>
             </div>
-            <div className="px-2 py-1 bg-green-100 dark:bg-green-900/30 rounded-full">
-              <span className="text-xs font-semibold text-green-700 dark:text-green-300 flex items-center gap-1">
-                <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse"></span>
-                Open
-              </span>
+            <div className="flex items-center gap-2">
+              <GlobalSpeakerControl />
+              <div className="px-2 py-1 bg-green-100 dark:bg-green-900/30 rounded-full">
+                <span className="text-xs font-semibold text-green-700 dark:text-green-300 flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse"></span>
+                  Open
+                </span>
+              </div>
             </div>
             </div>
 
@@ -648,6 +653,13 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
                             </span>
                           )}
                     </p>
+
+                  {/* Voice Controls */}
+                  <PlayerVoiceControls 
+                    playerId={player.playerId} 
+                    isMe={player.playerId === socketId}
+                    size="sm"
+                  />
 
                   {/* Status */}
                   <div className={cn(

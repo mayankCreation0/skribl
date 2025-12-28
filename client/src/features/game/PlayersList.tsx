@@ -37,7 +37,7 @@ function PlayerCard({ player, isHost, isDrawing, rank }: PlayerCardProps) {
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.8 }}
       className={cn(
-        "relative p-3 rounded-lg border-2 transition-all",
+        "relative p-3 rounded-lg border-2 transition-all overflow-visible",
         isDrawing && "border-primary glow",
         player.guessed && "border-success",
         !isDrawing && !player.guessed && "border-border"
@@ -46,10 +46,10 @@ function PlayerCard({ player, isHost, isDrawing, rank }: PlayerCardProps) {
       {/* Rank Badge */}
       {rank !== undefined && rank <= 3 && (
         <div className={cn(
-          "absolute -top-2 -left-2 h-6 w-6 rounded-full flex items-center justify-center text-xs font-bold",
-          rank === 1 && "bg-yellow-500",
-          rank === 2 && "bg-gray-400",
-          rank === 3 && "bg-orange-600"
+          "absolute -top-2 -left-2 h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold text-white shadow-md z-10",
+          rank === 1 && "bg-yellow-500 ring-2 ring-yellow-200 dark:ring-yellow-900",
+          rank === 2 && "bg-gray-400 ring-2 ring-gray-200 dark:ring-gray-700",
+          rank === 3 && "bg-orange-600 ring-2 ring-orange-200 dark:ring-orange-900"
         )}>
           {rank}
         </div>
@@ -144,7 +144,7 @@ export function PlayersList() {
       </div>
 
       <ScrollArea className="flex-1">
-        <div className="space-y-2 pr-4">
+        <div className="space-y-2 ">
           <AnimatePresence mode="popLayout">
             {rankedPlayers.map((player, index) => (
               <PlayerCard
