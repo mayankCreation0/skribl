@@ -3,6 +3,7 @@
  */
 
 import React from 'react';
+import avatar1 from '../../assets/avatars/avatar-1.svg';
 
 interface AvatarProps {
   src: string;
@@ -34,7 +35,7 @@ export const Avatar: React.FC<AvatarProps> = ({
         className="w-full h-full object-cover"
         onError={(e) => {
           // Fallback to a default avatar if image fails to load
-          e.currentTarget.src = '/src/assets/avatars/avatar-1.svg';
+          e.currentTarget.src = avatar1;
         }}
       />
     </div>
@@ -42,4 +43,3 @@ export const Avatar: React.FC<AvatarProps> = ({
 };
 
 export default Avatar;
-

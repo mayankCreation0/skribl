@@ -74,19 +74,21 @@ const Chat = () => {
             e.preventDefault();
             handleSend();
           }}
-          className="flex items-center gap-2 p-2 border-t border-gray-200 dark:border-gray-700 bg-white/80 dark:bg-black/80 shrink-0"
+          className="flex items-center gap-2 p-3 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shrink-0"
         >
           <input
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             placeholder="Type guess..."
-            className="flex-1 p-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
+            disabled={myTurn}
+            className="flex-1 p-2.5 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:opacity-50 disabled:cursor-not-allowed"
           />
           <Button
             size="icon"
             onClick={handleSend}
             type="button"
-            className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white shrink-0"
+            disabled={myTurn || !message.trim()}
+            className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white shrink-0 h-10 w-10 min-w-[2.5rem] flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <SendIcon className="h-4 w-4 text-white" />
           </Button>
@@ -97,18 +99,20 @@ const Chat = () => {
             e.preventDefault();
             handleSend();
           }}
-          className="flex relativeflex-col sm:flex-row bottom-0"
+          className="flex relative flex-col sm:flex-row bottom-0"
         >
           <input
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             placeholder="Type something fun..."
-            className="w-full p-3 pl-4 pr-12 border-2 border-purple-300 dark:border-purple-700 rounded-lg sm:rounded-sm font-medium text-gray-900 dark:text-white bg-white dark:bg-gray-800 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-colors duration-200"
+            disabled={myTurn}
+            className="w-full p-3 pl-4 pr-12 border-2 border-purple-300 dark:border-purple-700 rounded-lg sm:rounded-sm font-medium text-gray-900 dark:text-white bg-white dark:bg-gray-800 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
           />
           <Button
             endIcon={<SendIcon />}
             onClick={handleSend}
-            className="rounded-lg sm:rounded-sm bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600"
+            disabled={myTurn || !message.trim()}
+            className="rounded-lg sm:rounded-sm bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 disabled:opacity-50 disabled:cursor-not-allowed"
             type="button"
           >
             Send

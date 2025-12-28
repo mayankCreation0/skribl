@@ -23,10 +23,17 @@ export function getAvatarForPlayer(playerId: string): number {
 
 /**
  * Get avatar URL from avatar ID
+ * Uses Vite's handling for assets - /src/assets/ paths work in dev but need proper import in production
  */
 export function getAvatarUrl(avatarId: number): string {
   const avatarNumber = Math.max(1, Math.min(avatarId, AVATAR_COUNT));
-  return `/src/assets/avatars/avatar-${avatarNumber}.svg`;
+  // Use new URL with import.meta.url for proper Vite asset handling
+  try {
+    return new URL(`../assets/avatars/avatar-${avatarNumber}.svg`, import.meta.url).href;
+  } catch {
+    // Fallback for edge cases
+    return `/avatars/avatar-${avatarNumber}.svg`;
+  }
 }
 
 /**
@@ -57,7 +64,11 @@ export function getAllAvatarNumbers(): number[] {
 export function preloadAvatars(): void {
   for (let i = 1; i <= AVATAR_COUNT; i++) {
     const img = new Image();
-    img.src = `/src/assets/avatars/avatar-${i}.svg`;
+    try {
+      img.src = new URL(`../assets/avatars/avatar-${i}.svg`, import.meta.url).href;
+    } catch {
+      img.src = `/avatars/avatar-${i}.svg`;
+    }
   }
 }
 
