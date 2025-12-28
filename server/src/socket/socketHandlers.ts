@@ -55,6 +55,9 @@ const drawRateLimits = new Map<string, { count: number; resetTime: number }>();
 const DRAW_RATE_LIMIT_WINDOW = 1000; // 1 second
 const MAX_DRAW_REQUESTS_PER_WINDOW = 120; // Allow 120 draw events per second (2x 60 FPS)
 
+// Track active voice users per room
+const roomVoiceUsers = new Map<string, Set<string>>();
+
 function checkRateLimit(socketId: string): boolean {
   const now = Date.now();
   const limit = socketRateLimits.get(socketId);
@@ -725,6 +728,16 @@ export function setupSocket(io: Server) {
         guessRateLimits.delete(socket.id);
         drawRateLimits.delete(socket.id);
 
+        // Clean up voice chat tracking
+        if (room?.roomId) {
+          if (roomVoiceUsers.has(room.roomId)) {
+            roomVoiceUsers.get(room.roomId)!.delete(socket.id);
+            if (roomVoiceUsers.get(room.roomId)!.size === 0) {
+              roomVoiceUsers.delete(room.roomId);
+            }
+          }
+        }
+
         // Clean up anti-cheat data after some time
         setTimeout(() => {
           AntiCheat.clearBehavior(socket.id);
@@ -749,6 +762,99 @@ export function setupSocket(io: Server) {
         socket.emit("reconnect_failed", {
           message: "Reconnection failed. Please try again.",
         });
+      }
+    });
+
+    // VOICE SIGNAL - WebRTC signaling relay
+    socket.on(GameEvent.VOICE_SIGNAL, (data: { from: string; to: string; signal: any; roomId: string }) => {
+      try {
+        const { to, signal, roomId } = data;
+        
+        logger.info("Relaying voice signal", {
+          from: socket.id,
+          to,
+          roomId,
+          signalType: signal.type
+        });
+
+        // Forward the signal to the target peer
+        io.to(to).emit(GameEvent.VOICE_SIGNAL, {
+          from: socket.id,
+          to,
+          signal,
+          roomId
+        });
+      } catch (error) {
+        logger.error("Error in VOICE_SIGNAL", { socketId: socket.id, error });
+      }
+    });
+
+    // VOICE USER JOINED - Notify room that user joined voice chat
+    socket.on(GameEvent.VOICE_USER_JOINED, async (data: { roomId: string }) => {
+      try {
+        const { roomId } = data;
+        
+        logger.info("User joined voice chat", {
+          socketId: socket.id,
+          roomId
+        });
+
+        // Track this user in the room's voice users
+        if (!roomVoiceUsers.has(roomId)) {
+          roomVoiceUsers.set(roomId, new Set());
+        }
+        roomVoiceUsers.get(roomId)!.add(socket.id);
+
+        // Get list of current voice users (excluding the one who just joined)
+        const currentVoiceUsers = Array.from(roomVoiceUsers.get(roomId) || [])
+          .filter(id => id !== socket.id);
+
+        logger.info("Current voice users in room", {
+          roomId,
+          voiceUsers: currentVoiceUsers
+        });
+
+        // Send the list of current voice users to the new joiner
+        socket.emit(GameEvent.VOICE_USER_JOINED, {
+          playerId: socket.id, // Their own ID
+          existingUsers: currentVoiceUsers // List of users already in voice
+        });
+
+        // Notify all other users in the room that this user joined
+        socket.to(roomId).emit(GameEvent.VOICE_USER_JOINED, {
+          playerId: socket.id
+        });
+      } catch (error) {
+        logger.error("Error in VOICE_USER_JOINED", { socketId: socket.id, error });
+      }
+    });
+
+    // VOICE USER LEFT - Notify room that user left voice chat
+    socket.on(GameEvent.VOICE_USER_LEFT, async (data: { roomId: string }) => {
+      try {
+        const { roomId } = data;
+        
+        logger.info("User left voice chat", {
+          socketId: socket.id,
+          roomId
+        });
+
+        // Remove user from room's voice users
+        if (roomVoiceUsers.has(roomId)) {
+          roomVoiceUsers.get(roomId)!.delete(socket.id);
+          
+          // Clean up empty sets
+          if (roomVoiceUsers.get(roomId)!.size === 0) {
+            roomVoiceUsers.delete(roomId);
+          }
+        }
+
+        // Notify all other users in the room
+        socket.to(roomId).emit(GameEvent.VOICE_USER_LEFT, {
+          playerId: socket.id
+        });
+      } catch (error) {
+        logger.error("Error in VOICE_USER_LEFT", { socketId: socket.id, error });
       }
     });
   });

@@ -142,4 +142,9 @@ export enum GameEvent {
   KICKING_VOTE = "kickVote",
   KICKED = "kicked",
   HOST_TRANSFERRED = "hostTransferred",
+
+  // Voice Events
+  VOICE_SIGNAL = "voiceSignal",
+  VOICE_USER_JOINED = "voiceUserJoined",
+  VOICE_USER_LEFT = "voiceUserLeft",
 }

@@ -43,6 +43,11 @@ export enum GameEvent {
   GAME_STATE = "gameState",
   KICKING_VOTE = "kickVote",
   KICKED = "kicked",
+
+  // Voice Events
+  VOICE_SIGNAL = "voiceSignal",
+  VOICE_USER_JOINED = "voiceUserJoined",
+  VOICE_USER_LEFT = "voiceUserLeft",
 }
 
 export enum PlayerAppearance {
@@ -166,4 +171,18 @@ export interface Message {
   isSystem?: boolean;
   isCorrect?: boolean;
   isClose?: boolean;
+}
+
+// Voice Chat Types
+export interface VoiceSignalData {
+  from: string;
+  to: string;
+  signal: any; // SimplePeer signal data
+  roomId: string;
+}
+
+export interface VoiceUser {
+  playerId: string;
+  isSpeaking?: boolean;
+  audioEnabled: boolean;
 }

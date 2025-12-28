@@ -13,6 +13,7 @@ import useResizablePanel from "../../hooks/useResizablePanel";
 import ResizeHandle from "../../components/common/ResizeHandle";
 import { ThemeToggle } from "../../components/common/ThemeToggle";
 import { ConnectionStatus } from "../../components/common/ConnectionStatus";
+import GlobalSpeakerControl from "../voice/GlobalSpeakerControl";
 
 const Game = ({ room }: { room: Room }) => {
   const isMobile = useIsMobile();
@@ -26,6 +27,7 @@ const Game = ({ room }: { room: Room }) => {
   return (
     <MessagesContext>
       <AudioManager />
+
       {isMobile ? (
         // Mobile Layout - Fixed positioning to prevent scrolling on keyboard open
         <div className="fixed inset-0 flex flex-col bg-gradient-to-br from-background via-background to-primary/5">
@@ -74,6 +76,7 @@ const Game = ({ room }: { room: Room }) => {
             
             {/* Everything else on Right */}
             <div className="flex items-center gap-4">
+              <GlobalSpeakerControl />
               <ConnectionStatus />
               <GameHeader />
               <ThemeToggle />
