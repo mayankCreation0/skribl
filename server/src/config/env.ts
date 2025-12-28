@@ -17,7 +17,7 @@ const envSchema = z.object({
   
   // CORS
   CLIENT_URL: z.string().url().default("http://localhost:5173"),
-  ALLOWED_ORIGINS: z.string().default("http://localhost:5173"),
+  ALLOWED_ORIGINS: z.string().default("http://localhost:5173,https://skribl.vercel.app,https://skrible.vercel.app"),
   
   // Security
   RATE_LIMIT_WINDOW_MS: z.string().default("60000").transform(Number),
