@@ -13,9 +13,7 @@ import {
   Redo2,
   Trash2,
   PaintBucket,
-  X,
   Check,
-  Palette,
 } from 'lucide-react'
 
 interface DrawingCanvasProps {
@@ -35,8 +33,10 @@ interface NormalizedPoint {
 }
 
 const COLORS = [
-  '#000000', '#FFFFFF', '#EF4444', '#F59E0B', '#EAB308', '#22C55E',
-  '#3B82F6', '#8B5CF6', '#EC4899', '#64748B', '#78350F', '#06B6D4',
+  '#000000', '#808080', '#EF4444', // Row 1: Black, Gray, Red
+  '#F59E0B', '#EAB308', '#22C55E', // Row 2: Orange, Yellow, Green  
+  '#3B82F6', '#8B5CF6', '#EC4899', // Row 3: Blue, Purple, Pink
+  '#FFFFFF', '#D4D4D4', '#F97316', // Row 4: White, Light Gray, Bright Orange
 ]
 
 export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingCanvasProps) {
@@ -52,8 +52,8 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
   const [history, setHistory] = useState<ImageData[]>([])
   const [historyStep, setHistoryStep] = useState(-1)
 
-  // UI State
-  const [isToolsOpen, setIsToolsOpen] = useState(false)
+  // UI State - No longer needed as palette is always visible
+  // const [isToolsOpen, setIsToolsOpen] = useState(false)
 
   // Refs
   const lastPointRef = useRef<Point | null>(null)
@@ -545,13 +545,11 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
     }
   }, [drawLine, saveToHistory, historyStep, history])
 
-  const toggleTools = () => setIsToolsOpen(!isToolsOpen)
-
   return (
     <div className={cn('flex flex-col h-full relative', className)}>
       <div className={cn(
         'relative w-full flex-1 bg-white overflow-hidden',
-        isMobile ? 'rounded-none' : 'aspect-video rounded-xl shadow-2xl border-4 border-white/50 ring-1 ring-border/20',
+        isMobile ? 'rounded-none' : 'rounded-none',
         !isDrawing && 'cursor-not-allowed opacity-90'
       )}>
         <canvas
@@ -567,79 +565,126 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
         )}
       </div>
 
-      {/* Floating Toolbar Trigger */}
+      {/* Fixed Toolbar at Bottom of Canvas */}
       {isDrawing && (
-        <div className="absolute bottom-4 right-4 z-50 flex flex-col items-end gap-3">
+        <div className="w-full bg-white dark:bg-gray-900 border-t-2 border-gray-200 dark:border-gray-700">
+          <div className="max-w-6xl mx-auto px-3 py-3 sm:px-4 sm:py-4">
+            
+            {/* Main Controls - Responsive Layout */}
+            <div className="flex flex-col gap-3 sm:gap-4">
+              
+              {/* Tools & Actions Row */}
+              <div className="flex items-center justify-between gap-2 sm:gap-3">
+                
+                {/* Drawing Tools */}
+                <div className="flex items-center gap-1.5 sm:gap-2 bg-gray-100 dark:bg-gray-800 p-1 sm:p-1.5 rounded-xl">
+                  {[
+                    { id: 'brush', icon: Brush, label: 'Brush' },
+                    { id: 'eraser', icon: Eraser, label: 'Eraser' },
+                    { id: 'fill', icon: PaintBucket, label: 'Fill' }
+                  ].map(t => (
+                    <Button
+                      key={t.id}
+                      size="icon"
+                      variant={currentTool === t.id ? 'default' : 'ghost'}
+                      onClick={() => setCurrentTool(t.id as 'brush' | 'eraser' | 'fill')}
+                      className={cn(
+                        "rounded-lg h-9 w-9 sm:h-10 sm:w-10 transition-all",
+                        currentTool === t.id && "shadow-md scale-105 bg-blue-500 hover:bg-blue-600 text-white"
+                      )}
+                      title={t.label}
+                    >
+                      <t.icon className="h-4 w-4 sm:h-5 sm:w-5" />
+                    </Button>
+                  ))}
+                </div>
 
-          {/* Expanded Menu */}
-          {isToolsOpen && (
-            <div className="bg-white/90 dark:bg-black/80 backdrop-blur-xl p-4 rounded-3xl shadow-2xl border border-white/20 animate-in slide-in-from-bottom-5 zoom-in-95 origin-bottom-right mb-2 w-[280px] sm:w-[320px]">
+                {/* Size Slider - Desktop */}
+                <div className="hidden sm:flex items-center gap-3 flex-1 max-w-[200px] lg:max-w-[280px] bg-gray-100 dark:bg-gray-800 px-3 py-2 rounded-xl">
+                  <span className="text-xs font-semibold text-gray-600 dark:text-gray-400 whitespace-nowrap">SIZE</span>
+                  <Slider 
+                    value={[currentWidth]} 
+                    onValueChange={(v) => setCurrentWidth(v[0])} 
+                    min={2} 
+                    max={40} 
+                    step={2}
+                    className="flex-1"
+                  />
+                  <span className="text-xs font-mono font-semibold min-w-[35px] text-gray-900 dark:text-white">{currentWidth}px</span>
+                </div>
 
-              {/* Tools Row */}
-              <div className="flex justify-between items-center mb-4 bg-muted/50 p-1.5 rounded-2xl">
-                {[
-                  { id: 'brush', icon: Brush, label: 'Brush' },
-                  { id: 'eraser', icon: Eraser, label: 'Eraser' },
-                  { id: 'fill', icon: PaintBucket, label: 'Fill' }
-                ].map(t => (
-                  <Button
-                    key={t.id}
-                    size="icon"
-                    variant={currentTool === t.id ? 'default' : 'ghost'}
-                    onClick={() => setCurrentTool(t.id as 'brush' | 'eraser' | 'fill')}
-                    className={cn("rounded-xl w-12 h-12 transition-all", currentTool === t.id && "shadow-lg scale-105")}
+                {/* History Actions */}
+                <div className="flex items-center gap-1 sm:gap-1.5 bg-gray-100 dark:bg-gray-800 p-1 sm:p-1.5 rounded-xl">
+                  <Button 
+                    size="icon" 
+                    variant="ghost" 
+                    onClick={handleUndo} 
+                    disabled={historyStep <= 0} 
+                    className="rounded-lg h-9 w-9 sm:h-10 sm:w-10 hover:bg-gray-200 dark:hover:bg-gray-700"
+                    title="Undo"
                   >
-                    <t.icon className="h-5 w-5" />
+                    <Undo2 className="h-4 w-4 sm:h-5 sm:w-5" />
                   </Button>
-                ))}
-                <div className="w-px h-8 bg-border/50" />
-                <Button size="icon" variant="ghost" onClick={handleUndo} disabled={historyStep <= 0} className="rounded-xl"><Undo2 className="h-5 w-5" /></Button>
-                <Button size="icon" variant="ghost" onClick={handleRedo} disabled={historyStep >= history.length - 1} className="rounded-xl"><Redo2 className="h-5 w-5" /></Button>
-                <Button size="icon" variant="ghost" onClick={handleClear} className="rounded-xl text-destructive hover:text-destructive hover:bg-destructive/10"><Trash2 className="h-5 w-5" /></Button>
+                  <Button 
+                    size="icon" 
+                    variant="ghost" 
+                    onClick={handleRedo} 
+                    disabled={historyStep >= history.length - 1} 
+                    className="rounded-lg h-9 w-9 sm:h-10 sm:w-10 hover:bg-gray-200 dark:hover:bg-gray-700"
+                    title="Redo"
+                  >
+                    <Redo2 className="h-4 w-4 sm:h-5 sm:w-5" />
+                  </Button>
+                  <div className="w-px h-6 sm:h-7 bg-gray-300 dark:bg-gray-600 mx-0.5" />
+                  <Button 
+                    size="icon" 
+                    variant="ghost" 
+                    onClick={handleClear} 
+                    className="rounded-lg h-9 w-9 sm:h-10 sm:w-10 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+                    title="Clear Canvas"
+                  >
+                    <Trash2 className="h-4 w-4 sm:h-5 sm:w-5" />
+                  </Button>
+                </div>
               </div>
 
-              {/* Size Slider */}
-              <div className="mb-4 px-2">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Size</span>
-                  <span className="text-xs font-mono">{currentWidth}px</span>
-                </div>
-                <Slider value={[currentWidth]} onValueChange={(v) => setCurrentWidth(v[0])} min={2} max={40} step={2} />
+              {/* Size Slider - Mobile Only */}
+              <div className="flex sm:hidden items-center gap-2 bg-gray-100 dark:bg-gray-800 px-3 py-2 rounded-xl">
+                <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">SIZE</span>
+                <Slider 
+                  value={[currentWidth]} 
+                  onValueChange={(v) => setCurrentWidth(v[0])} 
+                  min={2} 
+                  max={40} 
+                  step={2}
+                  className="flex-1"
+                />
+                <span className="text-xs font-mono font-semibold min-w-[35px] text-gray-900 dark:text-white">{currentWidth}px</span>
               </div>
 
               {/* Colors Grid */}
-              <div className="grid grid-cols-6 gap-2">
+              <div className="grid grid-cols-12 gap-1.5 sm:gap-2">
                 {COLORS.map((c) => (
                   <button
                     key={c}
                     onClick={() => setCurrentColor(c)}
                     className={cn(
-                      "w-8 h-8 rounded-full border-2 border-white/20 transition-transform hover:scale-110",
-                      currentColor === c && "ring-2 ring-primary ring-offset-2 scale-110 border-white"
+                      "aspect-square rounded-full border-2 transition-all hover:scale-110",
+                      currentColor === c 
+                        ? "ring-2 ring-blue-500 ring-offset-2 ring-offset-white dark:ring-offset-gray-900 scale-110 border-white dark:border-gray-900 shadow-lg" 
+                        : "border-gray-300 dark:border-gray-600"
                     )}
                     style={{ backgroundColor: c }}
+                    title={c}
                   >
-                    {currentColor === c && <Check className={cn("h-4 w-4 mx-auto", c === '#FFFFFF' ? "text-black" : "text-white")} />}
+                    {currentColor === c && (
+                      <Check className={cn("h-3 w-3 sm:h-4 sm:w-4 mx-auto", c === '#FFFFFF' || c === '#EAB308' ? "text-gray-800" : "text-white")} />
+                    )}
                   </button>
                 ))}
               </div>
             </div>
-          )}
-
-          {/* Main Toggle Button */}
-          <Button
-            size="lg"
-            onClick={toggleTools}
-            className={cn(
-              "h-14 w-14 rounded-full shadow-xl transition-all duration-300",
-              isToolsOpen
-                ? "bg-red-500 hover:bg-red-600 rotate-90"
-                : "bg-primary hover:bg-primary/90 hover:scale-110"
-            )}
-          >
-            {isToolsOpen ? <X className="h-8 w-8 text-white" /> : <Palette className="h-7 w-7 text-white" />}
-          </Button>
-
+          </div>
         </div>
       )}
     </div>

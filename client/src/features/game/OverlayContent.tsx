@@ -54,9 +54,11 @@ export default function OverlayContent() {
           )}
           {roomState === RoomState.WINNER && <Winners />}
           {roomState === RoomState.GUESSED && (
-            <span className="font-bold text-white text-2xl">
-              The word was <strong className="text-green-500">{word}</strong>
-            </span>
+            <div className="bg-black/60 backdrop-blur-md rounded-xl px-6 py-4 border-2 border-white/20 shadow-2xl">
+              <span className="font-bold text-white text-lg md:text-2xl">
+                The word was <strong className="text-green-500">{word}</strong>
+              </span>
+            </div>
           )}
         </motion.div>
       </AnimatePresence>

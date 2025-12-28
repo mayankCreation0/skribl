@@ -24,40 +24,43 @@ export default function MessagesContext({
     if (player.guessed && player.playerId != socket.id) return;
     if (mutedPlayers.includes(player.playerId)) return;
     if (myTurn) {
-      setMessages([
-        ...messages,
+      setMessages((prevMessages) => [
+        ...prevMessages,
         { sender: player.name, message, type: MessageType.GuessClose },
       ]);
     }
-    setMessages([
-      ...messages,
+    setMessages((prevMessages) => [
+      ...prevMessages,
       { sender: player.name, message, type: MessageType.Guess },
     ]);
   }
 
   function addPlayerJoinMessage(player: Player) {
-    setMessages([
-      ...messages,
+    // Don't show own join message
+    if (player.playerId === socket.id) return;
+    
+    setMessages((prevMessages) => [
+      ...prevMessages,
       { sender: player.name, message: "", type: MessageType.PlayerJoin },
     ]);
   }
 
   function addPlayerLeftMessage(player: Player) {
-    setMessages([
-      ...messages,
+    setMessages((prevMessages) => [
+      ...prevMessages,
       { sender: player.name, message: "", type: MessageType.PlayerLeft },
     ]);
   }
   function addErrorMessage(message: string) {
-    setMessages([
-      ...messages,
+    setMessages((prevMessages) => [
+      ...prevMessages,
       { sender: "", message, type: MessageType.Error },
     ]);
   }
 
   function addGuessedMessage(player: Player) {
-    setMessages([
-      ...messages,
+    setMessages((prevMessages) => [
+      ...prevMessages,
       {
         sender: player.name,
         message: "has guessed the word",
@@ -67,8 +70,8 @@ export default function MessagesContext({
   }
   function addWordChosen() {
     if (!currentPlayer) return;
-    setMessages([
-      ...messages,
+    setMessages((prevMessages) => [
+      ...prevMessages,
       {
         sender: currentPlayer.name,
         message: "is now drawing",
@@ -78,9 +81,8 @@ export default function MessagesContext({
   }
 
   function addWordWas(_: unknown, data: EndTurnData) {
-    if (!currentPlayer) return;
-    setMessages([
-      ...messages,
+    setMessages((prevMessages) => [
+      ...prevMessages,
       {
         sender: "",
         message: data.word,
@@ -104,8 +106,8 @@ export default function MessagesContext({
     votes: number;
     votesNeeded: number;
   }) {
-    setMessages([
-      ...messages,
+    setMessages((prevMessages) => [
+      ...prevMessages,
       {
         sender: "",
         message: `${voter} is voting to kick ${votee} (${votes}/${votesNeeded})`,
@@ -114,12 +116,14 @@ export default function MessagesContext({
     ]);
   }
 
-  useEffect(() => {
-    if (me) {
-      addPlayerJoinMessage(me);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // Remove the useEffect that adds own join message
+  // Players should only see when OTHER players join
+  // useEffect(() => {
+  //   if (me) {
+  //     addPlayerJoinMessage(me);
+  //   }
+  //   // eslint-disable-next-line react-hooks/exhaustive-deps
+  // }, []);
 
   useEffect(() => {
     socket.on(GameEvent.GAME_STARTED, clearChat);
@@ -129,6 +133,7 @@ export default function MessagesContext({
     socket.on(GameEvent.PLAYER_LEFT, addPlayerLeftMessage);
     socket.on(GameEvent.GUESSED, addGuessedMessage);
     socket.on(GameEvent.WORD_CHOSEN, addWordChosen);
+    socket.on(GameEvent.GUESS_WORD_CHOSEN, addWordChosen); // Also listen to this event for non-drawers
     socket.on(GameEvent.TURN_END, addWordWas);
     socket.on(GameEvent.KICKING_VOTE, handleVoteKicking);
     socket.on("error", addErrorMessage);
@@ -140,6 +145,7 @@ export default function MessagesContext({
       socket.off(GameEvent.PLAYER_LEFT, addPlayerLeftMessage);
       socket.off(GameEvent.GUESSED, addGuessedMessage);
       socket.off(GameEvent.WORD_CHOSEN, addWordChosen);
+      socket.off(GameEvent.GUESS_WORD_CHOSEN, addWordChosen); // Clean up this listener too
       socket.off(GameEvent.TURN_END, addWordWas);
       socket.on(GameEvent.KICKING_VOTE, handleVoteKicking);
       socket.off("error", addErrorMessage);

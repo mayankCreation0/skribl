@@ -1,6 +1,6 @@
 import React from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Trophy, Crown, Medal, TrendingUp, TrendingDown } from 'lucide-react'
+import { Trophy, Crown, Medal, TrendingUp, TrendingDown, Pencil } from 'lucide-react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/utils/utils'
@@ -18,7 +18,10 @@ export function Scoreboard({ className, compact = false }: ScoreboardProps) {
   const sortedPlayers = [...players].sort((a, b) => b.score - a.score)
 
   // Get rank medal/icon
-  const getRankIcon = (index: number) => {
+  const getRankIcon = (index: number, isDrawing: boolean) => {
+    if (isDrawing) {
+      return <Pencil className="h-5 w-5 text-primary" />
+    }
     switch (index) {
       case 0:
         return <Crown className="h-5 w-5 text-yellow-500" />
@@ -50,13 +53,16 @@ export function Scoreboard({ className, compact = false }: ScoreboardProps) {
       <div className={cn('flex items-center gap-2 px-3 py-2 bg-card rounded-lg border border-border', className)}>
         <Trophy className="h-4 w-4 text-yellow-500" />
         <div className="flex items-center gap-3">
-          {sortedPlayers.slice(0, 3).map((player, index) => (
-            <div key={player.id} className="flex items-center gap-1">
-              {getRankIcon(index)}
-              <span className="text-sm font-semibold">{player.name}</span>
-              <span className="text-xs text-muted-foreground">({player.score})</span>
-            </div>
-          ))}
+          {sortedPlayers.slice(0, 3).map((player, index) => {
+            const isDrawing = currentDrawer === player.id
+            return (
+              <div key={player.id} className="flex items-center gap-1">
+                {getRankIcon(index, isDrawing)}
+                <span className="text-sm font-semibold">{player.name}</span>
+                <span className="text-xs text-muted-foreground">({player.score})</span>
+              </div>
+            )
+          })}
         </div>
       </div>
     )
@@ -102,7 +108,7 @@ export function Scoreboard({ className, compact = false }: ScoreboardProps) {
                 >
                   {/* Rank */}
                   <div className="flex items-center justify-center w-8 shrink-0">
-                    {getRankIcon(index)}
+                    {getRankIcon(index, isDrawing)}
                   </div>
 
                   {/* Avatar */}

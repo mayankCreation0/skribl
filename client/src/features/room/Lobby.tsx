@@ -2,7 +2,6 @@ import { Room, RoomState, Player, Settings as RoomSettings } from "../../types";
 import { socket } from "../../services/socket";
 import { GameEvent } from "../../types";
 import { GameSettingsPanel } from "../game/GameSettingsPanel";
-import { useToast } from "../../hooks/use-toast";
 import { useState, useEffect, useRef } from "react";
 import { Settings, Users, Copy, MessageCircle, Check, Info, Play } from "lucide-react";
 import { Avatar } from "../../components/ui/avatar";
@@ -18,7 +17,6 @@ interface LobbyProps {
 const disconnectedPlayers = new Map<string, boolean>();
 
 export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
-  const { toast } = useToast();
   const [showSettings, setShowSettings] = useState(false);
   const [room, setRoom] = useState<Room>(initialRoom);
   const [showChat, setShowChat] = useState(false);
@@ -46,7 +44,7 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
 
   // Update room when initialRoom changes
   useEffect(() => {
-    console.log('📥 Lobby receiving new initialRoom:', {
+      console.log('📥 Lobby receiving new initialRoom:', {
       roomId: initialRoom.roomId,
       playersCount: initialRoom.players.length
     });
@@ -80,14 +78,6 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
           players: [...prevRoom.players, player],
         };
       });
-
-      // Only show toast if it's not the current user
-      if (player.playerId !== socketId) {
-        toast({
-          title: "Player joined",
-          description: `${player.name} joined the room`,
-        });
-      }
     };
 
     const handlePlayerLeft = (player: Player) => {
@@ -98,12 +88,6 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
         ...prevRoom,
         players: prevRoom.players.filter((p) => p.playerId !== player.playerId),
       }));
-
-      toast({
-        title: "Player left",
-        description: `${player.name} left the room`,
-        variant: "destructive",
-      });
     };
 
     const handlePlayerDisconnected = (data: { playerName: string; playerId: string }) => {
@@ -158,7 +142,8 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
       socket.off(GameEvent.JOINED_ROOM, handleRoomUpdate);
       socket.off(GameEvent.SETTINGS_CHANGED, handleSettingsUpdated);
     };
-  }, [toast, socketId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [socketId]);
 
   const handleStartGame = () => {
     // Prepare custom words if they exist in room settings
@@ -175,20 +160,14 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
   };
 
   const handleJoinOngoingGame = () => {
-    toast({
-      title: "Joining game",
-      description: "Loading game state...",
-    });
+    // Join the ongoing game
+    console.log("Joining ongoing game");
   };
 
   const handleCopyUrl = () => {
     const url = `${window.location.origin}/?roomId=${room.roomId.toLowerCase()}`;
     navigator.clipboard.writeText(url);
     setCopied(true);
-    toast({
-      title: "Link copied!",
-      description: "Room link copied to clipboard",
-    });
     setTimeout(() => setCopied(false), 2000);
   };
 

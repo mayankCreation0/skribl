@@ -44,22 +44,28 @@ const PlayerScores: React.FC = () => {
   });
 
   return (
-    <div className={isMobile ? "h-full flex flex-col bg-white/50 dark:bg-black/50 overflow-hidden" : "w-2/4 sm:w-[300px] overflow-x-hidden h-[400px] sm:h-[650px]"}>
-      {/* Rank Header for Mobile */}
+    <div className={isMobile ? "h-full flex flex-col bg-white/50 dark:bg-black/50 overflow-hidden" : "h-full flex flex-col"}>
+      {/* Header for Mobile */}
       {isMobile && (
-        <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-200 dark:border-gray-700 bg-white/80 dark:bg-black/80 shrink-0">
-          <Trophy className="h-4 w-4 text-yellow-500" />
-          <h2 className="text-sm font-semibold text-gray-900 dark:text-white">RANK</h2>
+        <div className="flex items-center gap-2 px-3 py-1.5 border-b border-gray-200 dark:border-gray-700 bg-white/80 dark:bg-black/80 shrink-0">
+          <Trophy className="h-3 w-3 text-yellow-500" />
+          <h2 className="text-xs font-semibold text-gray-900 dark:text-white">RANK</h2>
         </div>
       )}
 
-      {!isMobile && currentRound > 0 && (
-        <p className="text-center text-purple-600 dark:text-purple-400 font-semibold mt-2 bg-white/80 dark:bg-gray-800/80 rounded-lg py-1">
-          Round {currentRound} of {settings.rounds}
-        </p>
+      {/* Desktop Header */}
+      {!isMobile && (
+        <div className="px-4 py-4 border-b border-gray-200 dark:border-gray-700">
+          <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-1">Leaderboard</h2>
+          {currentRound > 0 && (
+            <p className="text-sm text-gray-600 dark:text-gray-400 font-medium">
+              Round {currentRound}/{settings.rounds}
+            </p>
+          )}
+        </div>
       )}
       
-      <motion.ul className={isMobile ? "flex-1 overflow-y-auto p-2 space-y-1 min-h-0" : "mt-1 space-y-1"}>
+      <motion.ul className={isMobile ? "flex-1 overflow-y-auto p-1.5 space-y-1 min-h-0 scrollbar-hide" : "flex-1 overflow-y-auto p-4 space-y-2"}>
         <AnimatePresence>
           {displayers
             .sort((a, b) => b.score - a.score)

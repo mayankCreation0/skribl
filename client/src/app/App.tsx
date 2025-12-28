@@ -8,9 +8,13 @@ import { ConnectionStatus } from "../components/common/ConnectionStatus";
 import { ThemeToggle } from "../components/common/ThemeToggle";
 import { Toaster } from "../components/ui/toaster";
 import { useGameFlow } from "../hooks/useGameFlow";
+import { useFullscreenMode } from "../hooks/useFullscreenMode";
 
 const Home: React.FC = () => {
   const { room, shouldShowLobby, shouldShowGame } = useGameFlow();
+  
+  // Enable fullscreen mode on mobile when room ID is in URL
+  useFullscreenMode();
 
   return (
     <ErrorBoundary>
