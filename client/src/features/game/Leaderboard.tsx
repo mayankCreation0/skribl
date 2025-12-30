@@ -5,9 +5,12 @@ import { motion } from "framer-motion";
 import { Crown, ArrowRight } from "lucide-react";
 import { ThemeToggle } from "../../components/common/ThemeToggle";
 import { ConnectionStatus } from "../../components/common/ConnectionStatus";
+import GlobalSpeakerControl from "../voice/GlobalSpeakerControl";
+import PlayerVoiceControls from "../voice/PlayerVoiceControls";
 import Lottie from 'lottie-react';
 import trophyAnimation from '../../../public/trophy.json';
 import confettiAnimation from '../../../public/confetti.json';
+import { socket } from "../../services/socket";
 
 export default function Leaderboard() {
   const navigate = useNavigate();
@@ -78,7 +81,10 @@ export default function Leaderboard() {
             </h1>
             <ConnectionStatus />
           </div>
-          <ThemeToggle />
+          <div className="flex items-center gap-3">
+            <GlobalSpeakerControl />
+            <ThemeToggle />
+          </div>
         </div>
       </header>
 
@@ -138,6 +144,14 @@ export default function Leaderboard() {
                   <p className="text-xs md:text-sm font-bold text-gray-900 dark:text-white truncate max-w-[70px] md:max-w-[100px] mb-1">
                     {topThree[1].name}
                   </p>
+                  {/* Voice Controls */}
+                  <div className="mb-1">
+                    <PlayerVoiceControls 
+                      playerId={topThree[1].playerId} 
+                      isMe={topThree[1].playerId === socket.id}
+                      size="xs"
+                    />
+                  </div>
                   <p className="text-sm md:text-base font-bold text-gray-700 dark:text-gray-300 mb-2">
                     {topThree[1].score}
                   </p>
@@ -173,6 +187,14 @@ export default function Leaderboard() {
                   <p className="text-sm md:text-base font-bold text-gray-900 dark:text-white truncate max-w-[80px] md:max-w-[120px] mb-1">
                     {topThree[0].name}
                   </p>
+                  {/* Voice Controls */}
+                  <div className="mb-1">
+                    <PlayerVoiceControls 
+                      playerId={topThree[0].playerId} 
+                      isMe={topThree[0].playerId === socket.id}
+                      size="xs"
+                    />
+                  </div>
                   <p className="text-lg md:text-xl font-bold text-yellow-600 dark:text-yellow-400 mb-2">
                     {topThree[0].score}
                   </p>
@@ -205,6 +227,14 @@ export default function Leaderboard() {
                   <p className="text-xs md:text-sm font-bold text-gray-900 dark:text-white truncate max-w-[70px] md:max-w-[100px] mb-1">
                     {topThree[2].name}
                   </p>
+                  {/* Voice Controls */}
+                  <div className="mb-1">
+                    <PlayerVoiceControls 
+                      playerId={topThree[2].playerId} 
+                      isMe={topThree[2].playerId === socket.id}
+                      size="xs"
+                    />
+                  </div>
                   <p className="text-sm md:text-base font-bold text-gray-700 dark:text-gray-300 mb-2">
                     {topThree[2].score}
                   </p>
@@ -248,6 +278,14 @@ export default function Leaderboard() {
                     <div className="flex-1">
                       <p className="text-base font-bold text-gray-900 dark:text-white">{player.name}</p>
                       <p className="text-xs text-gray-600 dark:text-gray-300 font-medium">{player.score} points</p>
+                      {/* Voice Controls */}
+                      <div className="mt-1">
+                        <PlayerVoiceControls 
+                          playerId={player.playerId} 
+                          isMe={player.playerId === socket.id}
+                          size="xs"
+                        />
+                      </div>
                     </div>
                     {index === 0 && <Crown className="h-6 w-6 text-yellow-500" fill="currentColor" />}
                   </motion.div>
@@ -291,6 +329,14 @@ export default function Leaderboard() {
                         +{player.score} pts
                       </p>
                     )}
+                    {/* Voice Controls */}
+                    <div className="mt-1">
+                      <PlayerVoiceControls 
+                        playerId={player.playerId} 
+                        isMe={player.playerId === socket.id}
+                        size="xs"
+                      />
+                    </div>
                   </div>
                   <p className="text-base font-bold text-gray-700 dark:text-gray-300">
                     {player.score}

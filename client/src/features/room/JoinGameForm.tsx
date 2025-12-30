@@ -77,8 +77,16 @@ export default function JoinGameForm() {
     autoJoinInProgress.current = true;
     setIsConnecting(true);
     savePlayerProfile(profile, getPlayerToken());
+    
+    // FIXED: Proper language conversion
     const savedLanguageKey = getValidLanguage();
-    const savedLanguageValue = Languages[savedLanguageKey as unknown as keyof typeof Languages];
+    let languageValue: string;
+    
+    if (Object.keys(Languages).includes(savedLanguageKey as string)) {
+      languageValue = Languages[savedLanguageKey as keyof typeof Languages];
+    } else {
+      languageValue = Languages.en; // Default to English
+    }
 
     console.log('🚀 Executing auto-join for room:', roomIdToJoin);
 
@@ -87,7 +95,7 @@ export default function JoinGameForm() {
     socket.emit(
       GameEvent.JOIN_ROOM,
       { name: profile.name, appearance: profile.appearance },
-      savedLanguageValue,
+      languageValue,
       roomIdToJoin,
       false
     );
@@ -203,12 +211,27 @@ export default function JoinGameForm() {
     const targetRoomId = customRoomId || roomId;
     const joiningExistingRoom = targetRoomId && !isPrivate;
     
-    // Convert language key to enum value (en -> English, es -> Spanish, etc.)
-    const languageValue = Languages[language as unknown as keyof typeof Languages];
+    // FIXED: Ensure language is properly converted
+    // If language is already a valid enum key (en, es, fr), use it directly
+    // Otherwise convert from the enum value (English, Spanish, French)
+    let languageValue: string;
+    
+    if (Object.keys(Languages).includes(language as string)) {
+      // language is a key like "en", "es", etc. - convert to value
+      languageValue = Languages[language as keyof typeof Languages];
+    } else if (Object.values(Languages).includes(language as string)) {
+      // language is already a value like "English", "Spanish" - use as is
+      languageValue = language as string;
+    } else {
+      // Fallback to English if something goes wrong
+      console.warn('Invalid language detected, defaulting to English:', language);
+      languageValue = Languages.en; // "English"
+    }
 
     console.log("Emitting JOIN_ROOM:", {
       playerData: { ...playerData, appearance: [avatarId, 0, 0] },
       language: languageValue,
+      languageKey: language,
       roomId: joiningExistingRoom ? targetRoomId : undefined,
       isPrivate,
       socketConnected: socket.connected
@@ -269,8 +292,16 @@ export default function JoinGameForm() {
     
     savePlayerProfile(profileData, getPlayerToken());
 
-    // Convert language key to enum value
-    const languageValue = Languages[language as unknown as keyof typeof Languages];
+    // FIXED: Proper language conversion
+    let languageValue: string;
+    
+    if (Object.keys(Languages).includes(language as string)) {
+      languageValue = Languages[language as keyof typeof Languages];
+    } else if (Object.values(Languages).includes(language as string)) {
+      languageValue = language as string;
+    } else {
+      languageValue = Languages.en; // Default to English
+    }
 
     // Emit join room event with the room code
     if (!socket.connected) {
