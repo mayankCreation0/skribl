@@ -48,6 +48,8 @@ export enum GameEvent {
   VOICE_SIGNAL = "voiceSignal",
   VOICE_USER_JOINED = "voiceUserJoined",
   VOICE_USER_LEFT = "voiceUserLeft",
+  VOICE_USER_MUTED = "voiceUserMuted",
+  VOICE_USER_UNMUTED = "voiceUserUnmuted",
 }
 
 export enum PlayerAppearance {
@@ -183,6 +185,17 @@ export interface VoiceSignalData {
 
 export interface VoiceUser {
   playerId: string;
-  isSpeaking?: boolean;
-  audioEnabled: boolean;
+  inVoiceChat: boolean;    // Is user in voice chat (listening)?
+  micEnabled: boolean;      // Is user's microphone on (speaking)?
+  isSpeaking?: boolean;     // Real-time speaking detection (future feature)
+}
+
+export interface VoiceJoinedData {
+  playerId: string;
+  existingUsers?: VoiceUser[];  // List of users already in voice with their states
+}
+
+export interface VoiceMicStatusData {
+  playerId: string;
+  micEnabled: boolean;
 }

@@ -7,6 +7,24 @@ import App from './App.tsx';
 import Leaderboard from '../features/game/Leaderboard.tsx';
 import '../index.css';
 
+// Register service worker for PWA
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' })
+      .then(registration => {
+        console.log('✅ Service Worker registered successfully:', registration.scope);
+        
+        // Check for updates every 60 seconds
+        setInterval(() => {
+          registration.update();
+        }, 60000);
+      })
+      .catch(error => {
+        console.warn('⚠️ Service Worker registration failed:', error);
+      });
+  });
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>

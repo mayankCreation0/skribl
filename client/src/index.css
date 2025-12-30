@@ -4,6 +4,40 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Modern mobile-first fullscreen approach */
+html {
+  width: 100%;
+  height: 100%;
+  /* Prevent overscroll bounce on iOS */
+  overscroll-behavior: none;
+}
+
+body {
+  width: 100%;
+  /* Use dynamic viewport height - accounts for mobile browser UI */
+  min-height: 100vh;
+  min-height: 100dvh; /* Modern browsers - dynamic viewport */
+  height: 100svh; /* Small viewport height (URL bar visible) */
+  max-height: 100dvh;
+  
+  /* Modern approach - no position fixed */
+  overflow: hidden;
+  position: relative;
+  
+  /* Smooth scrolling for iOS */
+  -webkit-overflow-scrolling: touch;
+  
+  /* Prevent pull-to-refresh */
+  overscroll-behavior-y: contain;
+  
+  /* Touch optimization */
+  touch-action: manipulation;
+  
+  /* Prevent text selection during game */
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 @layer base {
   :root {
     /* Game-like colors - Light mode */
@@ -94,14 +128,26 @@
     font-feature-settings: "rlig" 1, "calt" 1;
   }
 
-  /* Fullscreen mode styles for mobile gameplay */
+  /* Enhanced fullscreen mode styles for mobile gameplay */
   body.fullscreen-mode {
     position: fixed;
-    width: 100%;
+    width: 100vw;
     height: 100vh;
     height: 100dvh; /* Dynamic viewport height for mobile browsers */
+    min-height: 100dvh;
     overflow: hidden;
     -webkit-overflow-scrolling: touch;
+    overscroll-behavior: none;
+  }
+  
+  /* Root element for app - ensures proper layout */
+  #root {
+    width: 100%;
+    height: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: auto;
+    position: relative;
   }
 
   /* Game-like heading font */
@@ -227,6 +273,21 @@
   to {
     opacity: 1;
   }
+}
+
+/* Utility animation classes */
+.animate-in {
+  animation-duration: 0.3s;
+  animation-timing-function: ease-out;
+  animation-fill-mode: both;
+}
+
+.fade-in {
+  animation-name: fadeIn;
+}
+
+.slide-in-from-bottom-8 {
+  animation-name: slideInUp;
 }
 
 @keyframes bounce-in {

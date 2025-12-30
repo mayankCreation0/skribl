@@ -1,41 +1,59 @@
 import React from 'react'
-import { Mic, MicOff, Volume2, VolumeX } from 'lucide-react'
+import { Mic, MicOff, Volume2, VolumeX, Loader2, AlertCircle } from 'lucide-react'
 import { useVoice } from '../../context/VoiceContext'
 import { cn } from '../../lib/utils'
-import { socket } from '../../services/socket'
 
 interface PlayerVoiceControlsProps {
   playerId: string
   isMe?: boolean
   className?: string
-  size?: 'sm' | 'md'
+  size?: 'xs' | 'sm' | 'md'
+  showStatus?: boolean
 }
 
 /**
- * PlayerVoiceControls - Inline mic and speaker controls for each player
- * Shows mic status and allows per-player speaker control
+ * PlayerVoiceControls - Voice controls for each player
+ * NEW BEHAVIOR:
+ * - Shows mic status for ALL players (on/off)
+ * - Shows speaker control ONLY for players with mic ON
+ * - Always visible (players are auto-joined to voice chat)
  */
 const PlayerVoiceControls: React.FC<PlayerVoiceControlsProps> = ({ 
   playerId, 
   isMe = false,
   className,
-  size = 'md'
+  size = 'md',
+  showStatus = false
 }) => {
   const { 
-    isMicEnabled, 
+    isMicEnabled,
+    isInVoiceChat,
     toggleMicrophone, 
-    activeVoiceUsers, 
+    activeVoiceUsers,
+    micEnabledUsers,
     isPlayerMuted,
     mutePlayer,
     unmutePlayer,
-    globalSpeakerEnabled
+    globalSpeakerEnabled,
+    micPermission,
+    lastError
   } = useVoice()
 
-  const isInVoice = activeVoiceUsers.has(playerId) || (isMe && isMicEnabled)
+  // Check if this player is in voice chat
+  const isInVoice = activeVoiceUsers.has(playerId) || (isMe && isInVoiceChat)
+  
+  // Check if this player has their mic enabled (speaking)
+  const hasMicOn = isMe ? isMicEnabled : micEnabledUsers.has(playerId)
+  
+  // Check if I've muted this player locally
   const isMuted = isPlayerMuted(playerId)
+  
+  // Loading and error states (only for me)
+  const isLoading = isMe && micPermission === 'checking'
+  const hasError = isMe && lastError !== null && micPermission === 'denied'
 
-  const iconSize = size === 'sm' ? 'w-3 h-3' : 'w-4 h-4'
-  const buttonSize = size === 'sm' ? 'w-6 h-6' : 'w-8 h-8'
+  const iconSize = size === 'xs' ? 'w-3 h-3' : size === 'sm' ? 'w-3.5 h-3.5' : 'w-4 h-4'
+  const buttonSize = size === 'xs' ? 'w-5 h-5' : size === 'sm' ? 'w-6 h-6' : 'w-8 h-8'
 
   const handleMicToggle = async (e: React.MouseEvent) => {
     e.stopPropagation()
@@ -46,7 +64,7 @@ const PlayerVoiceControls: React.FC<PlayerVoiceControlsProps> = ({
 
   const handleSpeakerToggle = (e: React.MouseEvent) => {
     e.stopPropagation()
-    if (!isMe) {
+    if (!isMe && hasMicOn) {
       if (isMuted) {
         unmutePlayer(playerId)
       } else {
@@ -55,47 +73,98 @@ const PlayerVoiceControls: React.FC<PlayerVoiceControlsProps> = ({
     }
   }
 
+  const getMicButtonStyle = () => {
+    if (hasError) {
+      return "bg-red-500 hover:bg-red-600 text-white"
+    }
+    if (hasMicOn) {
+      return "bg-green-500 hover:bg-green-600 text-white"
+    }
+    return "bg-gray-400 hover:bg-gray-500 text-white"
+  }
+
+  const getMicTooltip = () => {
+    if (isMe) {
+      if (hasError) {
+        return "Microphone error - Click to retry"
+      }
+      if (isLoading) {
+        return "Connecting to microphone..."
+      }
+      return hasMicOn ? "Turn off microphone" : "Turn on microphone"
+    } else {
+      return hasMicOn ? "Microphone is on" : "Microphone is off"
+    }
+  }
+
+  // Don't show anything if player is not in voice chat at all
+  if (!isInVoice) {
+    return null
+  }
+
   return (
     <div className={cn("flex items-center gap-1", className)}>
-      {/* Microphone Control - Only for the current user */}
-      {isMe && (
+      {/* Microphone Status/Control */}
+      {isMe ? (
+        // For me: Interactive button to toggle mic
         <button
           onClick={handleMicToggle}
+          disabled={isLoading}
           className={cn(
             "flex items-center justify-center rounded-full transition-all",
             buttonSize,
-            isMicEnabled
-              ? "bg-green-500 hover:bg-green-600 text-white"
-              : "bg-gray-400 hover:bg-gray-500 text-white",
-            "focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-green-500"
+            getMicButtonStyle(),
+            "focus:outline-none focus:ring-2 focus:ring-offset-1",
+            hasError ? "focus:ring-red-500 animate-pulse" : "focus:ring-green-500",
+            isLoading && "opacity-70 cursor-wait"
           )}
-          aria-label={isMicEnabled ? "Turn off microphone" : "Turn on microphone"}
-          title={isMicEnabled ? "Turn off microphone" : "Turn on microphone"}
+          aria-label={getMicTooltip()}
+          title={getMicTooltip()}
         >
-          {isMicEnabled ? (
+          {isLoading ? (
+            <Loader2 className={cn(iconSize, "animate-spin")} />
+          ) : hasError ? (
+            <AlertCircle className={iconSize} />
+          ) : hasMicOn ? (
             <Mic className={iconSize} />
           ) : (
             <MicOff className={iconSize} />
           )}
         </button>
-      )}
-
-      {/* Mic Status Indicator - For other players */}
-      {!isMe && isInVoice && (
+      ) : (
+        // For others: Status indicator (non-interactive)
         <div
           className={cn(
             "flex items-center justify-center rounded-full",
             buttonSize,
-            "bg-green-500/20 text-green-600 dark:text-green-400"
+            hasMicOn 
+              ? "bg-green-500/20 text-green-600 dark:text-green-400"
+              : "bg-gray-400/20 text-gray-600 dark:text-gray-400"
           )}
-          title="User is in voice chat"
+          title={getMicTooltip()}
         >
-          <Mic className={iconSize} />
+          {hasMicOn ? (
+            <Mic className={iconSize} />
+          ) : (
+            <MicOff className={iconSize} />
+          )}
         </div>
       )}
 
-      {/* Speaker Control - For other players only */}
-      {!isMe && isInVoice && (
+      {/* Status text - Optional */}
+      {isMe && showStatus && (
+        <span className={cn(
+          "text-xs",
+          hasError ? "text-red-600 dark:text-red-400" :
+          hasMicOn ? "text-green-600 dark:text-green-400" :
+          "text-gray-600 dark:text-gray-400"
+        )}>
+          {hasError ? "Error" : hasMicOn ? "On" : "Off"}
+        </span>
+      )}
+
+      {/* Speaker Control - ONLY for other players with mic ON */}
+      {!isMe && hasMicOn && (
         <button
           onClick={handleSpeakerToggle}
           className={cn(
@@ -103,7 +172,7 @@ const PlayerVoiceControls: React.FC<PlayerVoiceControlsProps> = ({
             buttonSize,
             !isMuted && globalSpeakerEnabled
               ? "bg-blue-500 hover:bg-blue-600 text-white"
-              : "bg-gray-400 hover:bg-gray-500 text-white",
+              : "bg-red-500 hover:bg-red-600 text-white",
             "focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-blue-500"
           )}
           aria-label={isMuted ? "Unmute this player" : "Mute this player"}
@@ -121,4 +190,3 @@ const PlayerVoiceControls: React.FC<PlayerVoiceControlsProps> = ({
 }
 
 export default PlayerVoiceControls
-

@@ -147,4 +147,6 @@ export enum GameEvent {
   VOICE_SIGNAL = "voiceSignal",
   VOICE_USER_JOINED = "voiceUserJoined",
   VOICE_USER_LEFT = "voiceUserLeft",
+  VOICE_USER_MUTED = "voiceUserMuted",
+  VOICE_USER_UNMUTED = "voiceUserUnmuted",
 }

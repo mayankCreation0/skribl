@@ -11,7 +11,7 @@ import { cn } from "../../utils/utils";
 const GameHeader = () => {
   const [word, setWord] = useState<string | number[]>("");
   const [interval, startInterval] = useState<NodeJS.Timeout | null>(null);
-  const { settings, currentRound, players, me } = useRoom();
+  const { settings, currentRound, me } = useRoom();
   const [timer, setTimer] = useState<number>(settings.drawTime);
   const [hintLetters, setHintLetters] = useState<
     { letter: string; index: number }[]
@@ -23,9 +23,6 @@ const GameHeader = () => {
   // Calculate total score
   const totalScore = me?.score || 0;
 
-  useEffect(() => {
-    console.log("Timer", timer);
-  }, [timer]);
 
   function initTimer({
     word,
