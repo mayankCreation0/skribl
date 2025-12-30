@@ -23,6 +23,16 @@ app.use(
       // Allow requests with no origin (mobile apps, curl, Postman)
       if (!origin) return callback(null, true);
       
+      // Allow ngrok, cloudflare and other tunneling services in development
+      if (config.NODE_ENV === 'development') {
+        if (origin.includes('.ngrok') || 
+            origin.includes('.loca.lt') || 
+            origin.includes('.localhost.run') ||
+            origin.includes('.trycloudflare.com')) {
+          return callback(null, true);
+        }
+      }
+      
       if (allowedOrigins.includes(origin) || allowedOrigins.includes("*")) {
         callback(null, true);
       } else {
@@ -61,6 +71,16 @@ const io = new Server(server, {
   cors: {
     origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
       if (!origin) return callback(null, true);
+      
+      // Allow ngrok, cloudflare and other tunneling services in development
+      if (config.NODE_ENV === 'development') {
+        if (origin.includes('.ngrok') || 
+            origin.includes('.loca.lt') || 
+            origin.includes('.localhost.run') ||
+            origin.includes('.trycloudflare.com')) {
+          return callback(null, true);
+        }
+      }
       
       if (allowedOrigins.includes(origin) || allowedOrigins.includes("*")) {
         callback(null, true);

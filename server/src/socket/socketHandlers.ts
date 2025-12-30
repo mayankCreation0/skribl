@@ -55,8 +55,13 @@ const drawRateLimits = new Map<string, { count: number; resetTime: number }>();
 const DRAW_RATE_LIMIT_WINDOW = 1000; // 1 second
 const MAX_DRAW_REQUESTS_PER_WINDOW = 120; // Allow 120 draw events per second (2x 60 FPS)
 
-// Track active voice users per room
-const roomVoiceUsers = new Map<string, Set<string>>();
+// Track active voice users per room with their mic status
+interface VoiceUserState {
+  userId: string;
+  inVoiceChat: boolean;
+  micEnabled: boolean;
+}
+const roomVoiceUsers = new Map<string, Map<string, VoiceUserState>>();
 
 function checkRateLimit(socketId: string): boolean {
   const now = Date.now();
@@ -624,9 +629,29 @@ export function setupSocket(io: Server) {
         // Get all rooms this socket is in
         const socketRooms = Array.from(socket.rooms);
         
-        // Leave all rooms except the socket's own room
+        // Clean up voice users from all rooms before leaving
         socketRooms.forEach(roomId => {
           if (roomId !== socket.id) {
+            if (roomVoiceUsers.has(roomId)) {
+              roomVoiceUsers.get(roomId)!.delete(socket.id);
+              
+              // Clean up empty maps
+              if (roomVoiceUsers.get(roomId)!.size === 0) {
+                roomVoiceUsers.delete(roomId);
+              }
+              
+              // Notify room that this user left voice
+              socket.to(roomId).emit(GameEvent.VOICE_USER_LEFT, {
+                playerId: socket.id
+              });
+              
+              logger.info("Cleaned up voice user on leave room", {
+                socketId: socket.id,
+                roomId,
+                remainingVoiceUsers: Array.from(roomVoiceUsers.get(roomId)?.keys() || [])
+              });
+            }
+            
             socket.leave(roomId);
             logger.info("Socket left room", {
               socketId: socket.id,
@@ -715,6 +740,29 @@ export function setupSocket(io: Server) {
           await handlePlayerLeft(socket, io);
         }
 
+        // Clean up voice users - remove from all rooms
+        if (room?.roomId) {
+          if (roomVoiceUsers.has(room.roomId)) {
+            roomVoiceUsers.get(room.roomId)!.delete(socket.id);
+            
+            // Clean up empty maps
+            if (roomVoiceUsers.get(room.roomId)!.size === 0) {
+              roomVoiceUsers.delete(room.roomId);
+            }
+            
+            // Notify room that this user left voice
+            socket.to(room.roomId).emit(GameEvent.VOICE_USER_LEFT, {
+              playerId: socket.id
+            });
+            
+            logger.info("Cleaned up voice user on disconnect", {
+              socketId: socket.id,
+              roomId: room.roomId,
+              remainingVoiceUsers: Array.from(roomVoiceUsers.get(room.roomId)?.keys() || [])
+            });
+          }
+        }
+
         // Remove session
         if (auth?.playerToken) {
           removeSession(auth.playerToken);
@@ -727,16 +775,6 @@ export function setupSocket(io: Server) {
         socketRateLimits.delete(socket.id);
         guessRateLimits.delete(socket.id);
         drawRateLimits.delete(socket.id);
-
-        // Clean up voice chat tracking
-        if (room?.roomId) {
-          if (roomVoiceUsers.has(room.roomId)) {
-            roomVoiceUsers.get(room.roomId)!.delete(socket.id);
-            if (roomVoiceUsers.get(room.roomId)!.size === 0) {
-              roomVoiceUsers.delete(room.roomId);
-            }
-          }
-        }
 
         // Clean up anti-cheat data after some time
         setTimeout(() => {
@@ -799,25 +837,37 @@ export function setupSocket(io: Server) {
           roomId
         });
 
-        // Track this user in the room's voice users
+        // Track this user in the room's voice users with mic status
         if (!roomVoiceUsers.has(roomId)) {
-          roomVoiceUsers.set(roomId, new Set());
+          roomVoiceUsers.set(roomId, new Map());
         }
-        roomVoiceUsers.get(roomId)!.add(socket.id);
+        
+        // Add user with initial state (in voice, mic off/silent track)
+        roomVoiceUsers.get(roomId)!.set(socket.id, {
+          userId: socket.id,
+          inVoiceChat: true,
+          micEnabled: false // Starts with silent track
+        });
 
         // Get list of current voice users (excluding the one who just joined)
-        const currentVoiceUsers = Array.from(roomVoiceUsers.get(roomId) || [])
-          .filter(id => id !== socket.id);
+        const existingUsersMap = roomVoiceUsers.get(roomId)!;
+        const currentVoiceUsers = Array.from(existingUsersMap.values())
+          .filter(user => user.userId !== socket.id)
+          .map(user => ({
+            playerId: user.userId,
+            inVoiceChat: user.inVoiceChat,
+            micEnabled: user.micEnabled
+          }));
 
         logger.info("Current voice users in room", {
           roomId,
-          voiceUsers: currentVoiceUsers
+          voiceUsers: currentVoiceUsers.map(u => ({ id: u.playerId, mic: u.micEnabled }))
         });
 
         // Send the list of current voice users to the new joiner
         socket.emit(GameEvent.VOICE_USER_JOINED, {
           playerId: socket.id, // Their own ID
-          existingUsers: currentVoiceUsers // List of users already in voice
+          existingUsers: currentVoiceUsers // List with mic status
         });
 
         // Notify all other users in the room that this user joined
@@ -843,7 +893,7 @@ export function setupSocket(io: Server) {
         if (roomVoiceUsers.has(roomId)) {
           roomVoiceUsers.get(roomId)!.delete(socket.id);
           
-          // Clean up empty sets
+          // Clean up empty maps
           if (roomVoiceUsers.get(roomId)!.size === 0) {
             roomVoiceUsers.delete(roomId);
           }
@@ -855,6 +905,60 @@ export function setupSocket(io: Server) {
         });
       } catch (error) {
         logger.error("Error in VOICE_USER_LEFT", { socketId: socket.id, error });
+      }
+    });
+
+    // VOICE USER MUTED - Notify room that user muted their mic
+    socket.on(GameEvent.VOICE_USER_MUTED, async (data: { roomId: string }) => {
+      try {
+        const { roomId } = data;
+        
+        logger.info("User muted microphone", {
+          socketId: socket.id,
+          roomId
+        });
+
+        // Update mic status - they're still in voice chat
+        const roomUsers = roomVoiceUsers.get(roomId);
+        if (roomUsers && roomUsers.has(socket.id)) {
+          const user = roomUsers.get(socket.id)!;
+          user.micEnabled = false;
+          roomUsers.set(socket.id, user);
+        }
+
+        // Notify others that this user muted
+        socket.to(roomId).emit(GameEvent.VOICE_USER_MUTED, {
+          playerId: socket.id
+        });
+      } catch (error) {
+        logger.error("Error in VOICE_USER_MUTED", { socketId: socket.id, error });
+      }
+    });
+
+    // VOICE USER UNMUTED - Notify room that user unmuted their mic
+    socket.on(GameEvent.VOICE_USER_UNMUTED, async (data: { roomId: string }) => {
+      try {
+        const { roomId } = data;
+        
+        logger.info("User unmuted microphone", {
+          socketId: socket.id,
+          roomId
+        });
+
+        // Update mic status
+        const roomUsers = roomVoiceUsers.get(roomId);
+        if (roomUsers && roomUsers.has(socket.id)) {
+          const user = roomUsers.get(socket.id)!;
+          user.micEnabled = true;
+          roomUsers.set(socket.id, user);
+        }
+
+        // Notify others that this user unmuted
+        socket.to(roomId).emit(GameEvent.VOICE_USER_UNMUTED, {
+          playerId: socket.id
+        });
+      } catch (error) {
+        logger.error("Error in VOICE_USER_UNMUTED", { socketId: socket.id, error });
       }
     });
   });

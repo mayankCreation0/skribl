@@ -2,7 +2,7 @@ import { GameEvent, Player } from "../../types";
 import { motion } from "framer-motion";
 import clsx from "clsx";
 import { useRoom } from "../../context/RoomContext";
-import { CrownIcon, VolumeXIcon } from "lucide-react";
+import { VolumeXIcon } from "lucide-react";
 import { socket } from "../../services/socket";
 import Dialog from "../../components/ui/Dialog";
 import { useState } from "react";
@@ -19,7 +19,7 @@ export default function PlayerCard({
   player: Player;
   index: number;
 }) {
-  const { currentPlayer, creator, mutePlayer, mutedPlayers, removeMute, players } =
+  const { currentPlayer, mutePlayer, mutedPlayers, removeMute, players } =
     useRoom();
   const [isOpen, setIsOpen] = useState(false);
   const isPlayerSelf = player.playerId === socket.id;
@@ -32,6 +32,7 @@ export default function PlayerCard({
 
   // Find highest scorer (index 0 after sorting by score)
   const isHighestScorer = index === 0 && players.length > 0;
+  console.log(isHighestScorer)
   const isCurrentDrawer = player.playerId === currentPlayer?.playerId;
 
   const handleVoteKick = () => {
