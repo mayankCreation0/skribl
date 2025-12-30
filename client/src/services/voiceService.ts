@@ -10,6 +10,7 @@ import {
   MediaResult,
   createSilentAudioTrack
 } from '../utils/mediaUtils'
+import { getTurnServers } from '../config/turnConfig'
 
 // Type for SimplePeer instance
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -526,26 +527,12 @@ class VoiceService {
         stream: this.localStream,
         trickle: true,
         config: {
-          iceServers: [
-            // STUN servers for NAT traversal
-            { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' },
-            { urls: 'stun:stun2.l.google.com:19302' },
-            // Public TURN servers as fallback (for when direct P2P fails)
-            {
-              urls: 'turn:openrelay.metered.ca:80',
-              username: 'openrelayproject',
-              credential: 'openrelayproject',
-            },
-            {
-              urls: 'turn:openrelay.metered.ca:443',
-              username: 'openrelayproject',
-              credential: 'openrelayproject',
-            },
-          ],
-          // Additional configuration for better connectivity
-          iceTransportPolicy: 'all', // Use all available candidates
+          iceServers: getTurnServers(),
+          // Additional configuration for better connectivity across different networks
+          iceTransportPolicy: 'all', // Try all connection types (direct, STUN, TURN)
           iceCandidatePoolSize: 10,
+          bundlePolicy: 'max-bundle', // Bundle all streams together
+          rtcpMuxPolicy: 'require', // Multiplex RTP and RTCP on single port
         }
       })
 
@@ -556,6 +543,31 @@ class VoiceService {
         isConnected: false,
         lastSignalTime: Date.now(),
         processedSignals: new Map()
+      };
+
+      // Monitor ICE connection state for debugging
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (peer as any)._pc.oniceconnectionstatechange = () => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const state = (peer as any)._pc.iceConnectionState
+        console.log(`🧊 ICE connection state for ${peerId}:`, state)
+        
+        if (state === 'failed' || state === 'disconnected') {
+          console.warn(`⚠️ ICE connection ${state} for ${peerId} - may need TURN server`)
+        }
+      }
+
+      // Log ICE candidates to see what's being tried
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (peer as any)._pc.onicecandidate = (event: RTCPeerConnectionIceEvent) => {
+        if (event.candidate) {
+          const candidate = event.candidate
+          console.log(`🧊 ICE candidate for ${peerId}:`, {
+            type: candidate.type, // relay = TURN, srflx = STUN, host = local
+            protocol: candidate.protocol,
+            address: candidate.address
+          })
+        }
       }
 
       // Handle signaling data (offer/answer/ICE candidates)
