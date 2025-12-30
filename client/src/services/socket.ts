@@ -33,8 +33,8 @@ class SocketService {
       reconnectionDelay: this.RECONNECT_DELAY,
       reconnectionAttempts: this.MAX_RECONNECT_ATTEMPTS,
       timeout: 10000,
-      transports: ['polling', 'websocket'], // Use polling first for Cloudflare tunnel compatibility
-      upgrade: true, // Allow upgrade to websocket if available
+      transports: ['websocket', 'polling'], // WebSocket first for production (faster), fallback to polling
+      upgrade: true, // Allow upgrade between transports
       auth: (cb) => {
         // Send player token with connection for reconnection support
         cb({
