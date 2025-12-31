@@ -37,6 +37,7 @@ function isLocalStorageAvailable(): boolean {
     localStorage.removeItem(test);
     return true;
   } catch (e) {
+    console.error('Error checking localStorage availability:', e);
     return false;
   }
 }

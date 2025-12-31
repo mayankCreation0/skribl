@@ -10,6 +10,7 @@ import {
   MediaResult,
   createSilentAudioTrack
 } from '../utils/mediaUtils'
+import { ENV } from '../config/env'
 
 // Type for SimplePeer instance
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -524,28 +525,56 @@ class VoiceService {
       const peer = new Peer({
         initiator,
         stream: this.localStream,
-        trickle: true,
+        trickle: false, // Waits for ALL ICE candidates before signaling - more reliable
         config: {
           iceServers: [
-            // STUN servers for NAT traversal
-            { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' },
-            { urls: 'stun:stun2.l.google.com:19302' },
-            // Public TURN servers as fallback (for when direct P2P fails)
+            // STUN server for NAT traversal
             {
-              urls: 'turn:openrelay.metered.ca:80',
-              username: 'openrelayproject',
-              credential: 'openrelayproject',
+              urls: 'stun:stun.relay.metered.ca:80',
+            },
+            // Primary TURN servers (Metered.ca) - Multiple protocols for maximum compatibility
+            {
+              urls: 'turn:global.relay.metered.ca:80',
+              username: ENV.TURN_USERNAME,
+              credential: ENV.TURN_CREDENTIAL,
             },
             {
-              urls: 'turn:openrelay.metered.ca:443',
-              username: 'openrelayproject',
-              credential: 'openrelayproject',
+              urls: 'turn:global.relay.metered.ca:80?transport=tcp',
+              username: ENV.TURN_USERNAME,
+              credential: ENV.TURN_CREDENTIAL,
+            },
+            {
+              urls: 'turn:global.relay.metered.ca:443',
+              username: ENV.TURN_USERNAME,
+              credential: ENV.TURN_CREDENTIAL,
+            },
+            {
+              urls: 'turns:global.relay.metered.ca:443?transport=tcp',
+              username: ENV.TURN_USERNAME,
+              credential: ENV.TURN_CREDENTIAL,
+            },
+            // Fallback TURN servers (PropVR)
+            {
+              urls: ENV.FALLBACK_TURN_URL_1,
+              username: ENV.FALLBACK_TURN_USERNAME_1,
+              credential: ENV.FALLBACK_TURN_CREDENTIAL_1,
+            },
+            {
+              urls: ENV.FALLBACK_TURN_URL_2,
+              username: ENV.FALLBACK_TURN_USERNAME_2,
+              credential: ENV.FALLBACK_TURN_CREDENTIAL_2,
+            },
+            // Google STUN servers as additional fallback
+            {
+              urls: [
+                'stun:stun.l.google.com:19302',
+                'stun:stun1.l.google.com:19302',
+                'stun:stun2.l.google.com:19302',
+                'stun:stun3.l.google.com:19302',
+                'stun:stun4.l.google.com:19302',
+              ]
             },
           ],
-          // Additional configuration for better connectivity
-          iceTransportPolicy: 'all', // Use all available candidates
-          iceCandidatePoolSize: 10,
         }
       })
 
