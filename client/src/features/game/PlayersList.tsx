@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useRef } from 'react'
 import { useGameStore, Player } from '@/store/gameStore'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Card } from '@/components/layout/Layout'
@@ -7,15 +7,18 @@ import { Crown, Pencil, Check } from 'lucide-react'
 import { cn, getInitials } from '@/utils/utils'
 import { motion, AnimatePresence } from 'framer-motion'
 import { getAvatarUrl, getAvatarForPlayer } from '@/utils/avatarUtils'
+import { socket } from '@/services/socket'
+import { GameEvent } from '@/types'
 
 interface PlayerCardProps {
   player: Player
   isHost: boolean
   isDrawing: boolean
   rank?: number
+  isReconnecting?: boolean
 }
 
-function PlayerCard({ player, isHost, isDrawing, rank }: PlayerCardProps) {
+function PlayerCard({ player, isHost, isDrawing, rank, isReconnecting }: PlayerCardProps) {
   const colors = [
     'bg-game-purple',
     'bg-game-pink',
@@ -38,9 +41,10 @@ function PlayerCard({ player, isHost, isDrawing, rank }: PlayerCardProps) {
       exit={{ opacity: 0, scale: 0.8 }}
       className={cn(
         "relative p-3 rounded-lg border-2 transition-all overflow-visible",
-        isDrawing && "border-primary glow",
-        player.guessed && "border-success",
-        !isDrawing && !player.guessed && "border-border"
+        isReconnecting && "opacity-60 border-orange-500/50",
+        isDrawing && !isReconnecting && "border-primary glow",
+        player.guessed && !isReconnecting && "border-success",
+        !isDrawing && !player.guessed && !isReconnecting && "border-border"
       )}
     >
       {/* Rank Badge */}
@@ -102,7 +106,12 @@ function PlayerCard({ player, isHost, isDrawing, rank }: PlayerCardProps) {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
             <p className="font-semibold truncate">{player.name}</p>
-            {isDrawing && (
+            {isReconnecting && (
+              <span className="text-xs text-orange-600 dark:text-orange-400 font-medium animate-pulse">
+                Reconnecting...
+              </span>
+            )}
+            {isDrawing && !isReconnecting && (
               <span className="text-xs text-primary font-medium">Drawing...</span>
             )}
           </div>
@@ -126,6 +135,60 @@ function PlayerCard({ player, isHost, isDrawing, rank }: PlayerCardProps) {
 
 export function PlayersList() {
   const { room, currentPlayer, getCurrentDrawer } = useGameStore()
+  
+  // Track disconnected players for showing reconnecting status
+  const disconnectedPlayers = useRef<Map<string, boolean>>(new Map()).current
+
+  // Listen for disconnection/reconnection events
+  useEffect(() => {
+    const handlePlayerDisconnected = (data: { playerName: string; playerId: string }) => {
+      console.log('⚠️ Player disconnected in game:', data)
+      disconnectedPlayers.set(data.playerId, true)
+      // Force re-render by triggering gameStore update
+      useGameStore.setState({})
+    }
+
+    const handlePlayerReconnected = (data: { playerName: string; playerId: string }) => {
+      console.log('🔄 Player reconnected in game:', data)
+      disconnectedPlayers.delete(data.playerId)
+      // Force re-render
+      useGameStore.setState({})
+    }
+
+    const handlePlayerLeft = (player: { playerId: string }) => {
+      console.log('👋 Player left game:', player)
+      // Clean up disconnected players map when player actually leaves
+      if (disconnectedPlayers.has(player.playerId)) {
+        disconnectedPlayers.delete(player.playerId)
+        console.log('🧹 Cleaned up disconnected player from game:', player.playerId)
+      }
+    }
+
+    const handleRoomUpdate = (updatedRoom: any) => {
+      console.log('🔄 JOINED_ROOM event in game - full room update')
+      
+      // Clean up disconnected players map for players no longer in room
+      const currentPlayerIds = new Set(updatedRoom.players.map((p: any) => p.playerId))
+      for (const disconnectedPlayerId of Array.from(disconnectedPlayers.keys())) {
+        if (!currentPlayerIds.has(disconnectedPlayerId)) {
+          disconnectedPlayers.delete(disconnectedPlayerId)
+          console.log('🧹 Cleaned up disconnected player from game room update:', disconnectedPlayerId)
+        }
+      }
+    }
+
+    socket.on(GameEvent.PLAYER_DISCONNECTED, handlePlayerDisconnected)
+    socket.on(GameEvent.PLAYER_RECONNECTED, handlePlayerReconnected)
+    socket.on(GameEvent.PLAYER_LEFT, handlePlayerLeft)
+    socket.on(GameEvent.JOINED_ROOM, handleRoomUpdate)
+
+    return () => {
+      socket.off(GameEvent.PLAYER_DISCONNECTED, handlePlayerDisconnected)
+      socket.off(GameEvent.PLAYER_RECONNECTED, handlePlayerReconnected)
+      socket.off(GameEvent.PLAYER_LEFT, handlePlayerLeft)
+      socket.off(GameEvent.JOINED_ROOM, handleRoomUpdate)
+    }
+  }, [disconnectedPlayers])
   
   if (!room) return null
 
@@ -153,6 +216,7 @@ export function PlayersList() {
                 isHost={player.playerId === room.creator}
                 isDrawing={drawer?.playerId === player.playerId}
                 rank={index + 1}
+                isReconnecting={disconnectedPlayers.has(player.playerId)}
               />
             ))}
           </AnimatePresence>

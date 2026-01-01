@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useState, ReactNode } from
 import { voiceService } from '../services/voiceService'
 import { socket } from '../services/socket'
 import { useRoom } from './RoomContext'
-import { toast } from '../hooks/use-toast'
+// import { toast } from '../hooks/use-toast'
 import { MediaErrorType } from '../utils/mediaUtils'
 import { useSearchParams, useLocation } from 'react-router-dom'
 import { getRoomIdFromURL } from '../utils/urlManager'
@@ -130,9 +130,6 @@ export const VoiceProvider: React.FC<VoiceProviderProps> = ({ children }) => {
           setLastError(error)
           setLastErrorType(errorType || null)
           
-          const toastConfig = getErrorToastConfig(error, errorType)
-          toast(toastConfig)
-          
           setMicPermission('denied')
         })
 
@@ -222,10 +219,10 @@ export const VoiceProvider: React.FC<VoiceProviderProps> = ({ children }) => {
             if (newState === 'granted' && lastError) {
               setLastError(null)
               setLastErrorType(null)
-              toast({
-                title: "Microphone Access Granted",
-                description: "You can now use voice chat",
-              })
+              // toast({
+              //   title: "Microphone Access Granted",
+              //   description: "You can now use voice chat",
+              // })
             }
           }
         }
@@ -239,71 +236,72 @@ export const VoiceProvider: React.FC<VoiceProviderProps> = ({ children }) => {
 
   /**
    * Get appropriate toast configuration based on error type
+   * (Currently disabled - toasts are hidden)
    */
-  const getErrorToastConfig = (error: string, errorType?: MediaErrorType) => {
-    const baseConfig = {
-      variant: "destructive" as const,
-    }
+  // const getErrorToastConfig = (error: string, errorType?: MediaErrorType) => {
+  //   const baseConfig = {
+  //     variant: "destructive" as const,
+  //   }
 
-    switch (errorType) {
-      case 'denied':
-        return {
-          ...baseConfig,
-          title: "Microphone Access Denied",
-          description: "Please allow microphone access in your browser settings to speak.",
-          duration: 7000,
-        }
-      case 'device':
-        return {
-          ...baseConfig,
-          title: "No Microphone Found",
-          description: "Please connect a microphone to speak.",
-          duration: 7000,
-        }
-      case 'system':
-        return {
-          ...baseConfig,
-          title: "Microphone In Use",
-          description: "Your microphone is being used by another application.",
-          duration: 7000,
-        }
-      case 'constraint':
-        return {
-          ...baseConfig,
-          title: "Microphone Configuration Error",
-          description: "Your microphone doesn't support the required settings.",
-          duration: 5000,
-        }
-      default:
-        return {
-          ...baseConfig,
-          title: "Microphone Error",
-          description: error,
-          duration: 5000,
-        }
-    }
-  }
+  //   switch (errorType) {
+  //     case 'denied':
+  //       return {
+  //         ...baseConfig,
+  //         title: "Microphone Access Denied",
+  //         description: "Please allow microphone access in your browser settings to speak.",
+  //         duration: 7000,
+  //       }
+  //     case 'device':
+  //       return {
+  //         ...baseConfig,
+  //         title: "No Microphone Found",
+  //         description: "Please connect a microphone to speak.",
+  //         duration: 7000,
+  //       }
+  //     case 'system':
+  //       return {
+  //         ...baseConfig,
+  //         title: "Microphone In Use",
+  //         description: "Your microphone is being used by another application.",
+  //         duration: 7000,
+  //       }
+  //     case 'constraint':
+  //       return {
+  //         ...baseConfig,
+  //         title: "Microphone Configuration Error",
+  //         description: "Your microphone doesn't support the required settings.",
+  //         duration: 5000,
+  //       }
+  //     default:
+  //       return {
+  //         ...baseConfig,
+  //         title: "Microphone Error",
+  //         description: error,
+  //         duration: 5000,
+  //       }
+  //   }
+  // }
 
   /**
    * Join voice chat (already auto-joins, but exposed for manual control)
    */
   const joinVoiceChat = async () => {
     if (!isInitialized) {
-      toast({
-        title: "Not Ready",
-        description: "Voice service is not initialized yet.",
-        variant: "destructive",
-      })
+      // toast({
+      //   title: "Not Ready",
+      //   description: "Voice service is not initialized yet.",
+      //   variant: "destructive",
+      // })
       return
     }
 
     const success = await voiceService.joinVoiceChat()
     
     if (success) {
-      toast({
-        title: "Joined Voice Chat",
-        description: "You can now hear other players. Click the mic button to speak.",
-      })
+      // toast({
+      //   title: "Joined Voice Chat",
+      //   description: "You can now hear other players. Click the mic button to speak.",
+      // })
     }
   }
 
@@ -312,10 +310,10 @@ export const VoiceProvider: React.FC<VoiceProviderProps> = ({ children }) => {
    */
   const leaveVoiceChat = () => {
     voiceService.leaveVoiceChat()
-    toast({
-      title: "Left Voice Chat",
-      description: "You are no longer in voice chat.",
-    })
+    // toast({
+    //   title: "Left Voice Chat",
+    //   description: "You are no longer in voice chat.",
+    // })
   }
 
   /**
@@ -323,20 +321,20 @@ export const VoiceProvider: React.FC<VoiceProviderProps> = ({ children }) => {
    */
   const toggleMicrophone = async () => {
     if (!isInitialized) {
-      toast({
-        title: "Not Ready",
-        description: "Voice service is not initialized yet.",
-        variant: "destructive",
-      })
+      // toast({
+      //   title: "Not Ready",
+      //   description: "Voice service is not initialized yet.",
+      //   variant: "destructive",
+      // })
       return
     }
 
     if (!isInVoiceChat) {
-      toast({
-        title: "Not in Voice Chat",
-        description: "Join voice chat first to use your microphone.",
-        variant: "destructive",
-      })
+      // toast({
+      //   title: "Not in Voice Chat",
+      //   description: "Join voice chat first to use your microphone.",
+      //   variant: "destructive",
+      // })
       return
     }
 
@@ -344,10 +342,10 @@ export const VoiceProvider: React.FC<VoiceProviderProps> = ({ children }) => {
       // Disable microphone
       const success = await voiceService.disableMicrophone()
       if (success) {
-        toast({
-          title: "Microphone Off",
-          description: "Others can't hear you now. You can still hear them.",
-        })
+        // toast({
+        //   title: "Microphone Off",
+        //   description: "Others can't hear you now. You can still hear them.",
+        // })
       }
     } else {
       // Enable microphone
@@ -359,10 +357,10 @@ export const VoiceProvider: React.FC<VoiceProviderProps> = ({ children }) => {
         setLastError(null)
         setLastErrorType(null)
         setHasMicrophone(true)
-        toast({
-          title: "Microphone On",
-          description: "Others can now hear you!",
-        })
+        // toast({
+        //   title: "Microphone On",
+        //   description: "Others can now hear you!",
+        // })
       } else {
         setMicPermission('denied')
       }
@@ -374,11 +372,11 @@ export const VoiceProvider: React.FC<VoiceProviderProps> = ({ children }) => {
    */
   const retryMicrophone = async () => {
     if (!isInitialized) {
-      toast({
-        title: "Not Ready",
-        description: "Voice service is not initialized yet.",
-        variant: "destructive",
-      })
+      // toast({
+      //   title: "Not Ready",
+      //   description: "Voice service is not initialized yet.",
+      //   variant: "destructive",
+      // })
       return
     }
 
@@ -391,10 +389,10 @@ export const VoiceProvider: React.FC<VoiceProviderProps> = ({ children }) => {
     
     if (success) {
       setMicPermission('granted')
-      toast({
-        title: "Microphone Connected",
-        description: "Successfully connected to microphone!",
-      })
+      // toast({
+      //   title: "Microphone Connected",
+      //   description: "Successfully connected to microphone!",
+      // })
     } else {
       setMicPermission('denied')
     }
@@ -409,11 +407,11 @@ export const VoiceProvider: React.FC<VoiceProviderProps> = ({ children }) => {
       audioElement.muted = true
     }
     
-    toast({
-      title: "Player Muted",
-      description: "You won't hear this player anymore.",
-      duration: 2000,
-    })
+    // toast({
+    //   title: "Player Muted",
+    //   description: "You won't hear this player anymore.",
+    //   duration: 2000,
+    // })
   }
 
   const unmutePlayer = (playerId: string) => {
@@ -428,11 +426,11 @@ export const VoiceProvider: React.FC<VoiceProviderProps> = ({ children }) => {
       audioElement.muted = false
     }
     
-    toast({
-      title: "Player Unmuted",
-      description: "You can now hear this player.",
-      duration: 2000,
-    })
+    // toast({
+    //   title: "Player Unmuted",
+    //   description: "You can now hear this player.",
+    //   duration: 2000,
+    // })
   }
 
   const isPlayerMuted = (playerId: string) => {
@@ -454,10 +452,10 @@ export const VoiceProvider: React.FC<VoiceProviderProps> = ({ children }) => {
       }
     })
     
-    toast({
-      title: newState ? "Speaker On" : "Speaker Off",
-      description: newState ? "You can hear other players" : "All players are muted",
-    })
+    // toast({
+    //   title: newState ? "Speaker On" : "Speaker Off",
+    //   description: newState ? "You can hear other players" : "All players are muted",
+    // })
   }
 
   const contextValue: VoiceContextValue = {

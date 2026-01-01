@@ -15,6 +15,8 @@ class SocketService {
   private readonly MAX_RECONNECT_ATTEMPTS = 5
   private readonly RECONNECT_DELAY = 2000
   private isInitialized = false
+  private isOnline = navigator.onLine
+  private networkListenersSetup = false
 
   /**
    * Initialize socket connection with proper configuration
@@ -44,9 +46,55 @@ class SocketService {
     })
 
     this.setupEventHandlers()
+    this.setupNetworkListeners()
     this.isInitialized = true
 
     return this.socket
+  }
+
+  /**
+   * Set up network online/offline listeners
+   */
+  private setupNetworkListeners() {
+    if (this.networkListenersSetup) return
+    
+    window.addEventListener('online', this.handleOnline)
+    window.addEventListener('offline', this.handleOffline)
+    this.networkListenersSetup = true
+    
+    console.log('🌐 Network listeners registered')
+  }
+
+  /**
+   * Handle network coming back online
+   */
+  private handleOnline = () => {
+    console.log('🌐 Network restored')
+    this.isOnline = true
+    
+    toast({
+      title: "Back Online",
+      description: "Connection restored. Reconnecting...",
+    })
+    
+    // Attempt to reconnect socket
+    if (!this.socket?.connected) {
+      this.connect()
+    }
+  }
+
+  /**
+   * Handle network going offline
+   */
+  private handleOffline = () => {
+    console.log('📴 Network lost')
+    this.isOnline = false
+    
+    toast({
+      title: "You're Offline",
+      description: "Connection lost. Will reconnect when network is restored.",
+      variant: "destructive",
+    })
   }
 
   /**
@@ -57,6 +105,15 @@ class SocketService {
 
     this.socket.on('connect', () => {
       console.log('✅ Socket connected:', this.socket?.id)
+      
+      // Show reconnection success if we were offline
+      if (this.messageQueue.length > 0) {
+        toast({
+          title: "Connected",
+          description: "Successfully reconnected to game server.",
+        })
+      }
+      
       this.flushMessageQueue()
     })
 
@@ -233,6 +290,13 @@ class SocketService {
   }
 
   /**
+   * Check if currently online
+   */
+  get online(): boolean {
+    return this.isOnline
+  }
+
+  /**
    * Clean up and reset socket service
    */
   destroy() {
@@ -241,6 +305,13 @@ class SocketService {
     if (this.socket) {
       this.socket.removeAllListeners()
       this.socket = null
+    }
+
+    // Remove network listeners
+    if (this.networkListenersSetup) {
+      window.removeEventListener('online', this.handleOnline)
+      window.removeEventListener('offline', this.handleOffline)
+      this.networkListenersSetup = false
     }
 
     this.messageQueue = []

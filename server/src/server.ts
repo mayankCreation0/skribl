@@ -61,7 +61,7 @@ app.get("/health", (req, res) => {
 // Root endpoint
 app.get("/", (req, res) => {
   res.json({ 
-    message: "Skrible Server",
+    message: "skribl Server",
     version: "1.0.0",
     status: "running"
   });

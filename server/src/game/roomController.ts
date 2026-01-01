@@ -38,7 +38,7 @@ const hintTimers = new Map();
 // This is for new game on public rooms
 const startGameTimers = new Map();
 
-function clearTimers(roomId: string) {
+export function clearTimers(roomId: string) {
   const timer = timers.get(roomId);
   const hintTimer = hintTimers.get(roomId);
   if (timer) {
@@ -51,7 +51,19 @@ function clearTimers(roomId: string) {
   }
 }
 
+// Helper function to clear all timers including startGameTimers
+export function clearAllRoomTimers(roomId: string) {
+  clearTimers(roomId);
+  if (startGameTimers.has(roomId)) {
+    clearTimeout(startGameTimers.get(roomId));
+    startGameTimers.delete(roomId);
+  }
+}
+
 export async function startGame(room: Room, io: Server) {
+  // Allow starting game even with 1 player - no minimum requirement!
+  // This lets the game continue if someone is left alone
+
   clearTimers(room.roomId);
   room.gameState.currentRound = 1;
   room.gameState.currentPlayer = 0;
@@ -134,10 +146,22 @@ export async function endRound(
   room.gameState.roomState = RoomState.CHOOSING_WORD;
   await setRedisRoom(roomId, room);
 
+  // Continue the game even with 1 player - no player count check!
+  // Let the game continue regardless of how many players remain
+
   const roundEndTimer = setTimeout(async () => {
-    if (room.gameState.currentRound > room.settings.rounds) {
+    const currentRoom = await getRedisRoom(roomId);
+    if (!currentRoom) {
+      logger.info("Room not found during round end timer", { roomId });
+      return;
+    }
+    
+    // Check if all rounds completed
+    if (currentRoom.gameState.currentRound > currentRoom.settings.rounds) {
       return await endGame(roomId, io);
     }
+    
+    // Continue to next round regardless of player count
     await nextRound(roomId, io);
   }, END_ROUND_TIME * 1000);
   timers.set(roomId, roundEndTimer); // Track the timer
@@ -195,6 +219,9 @@ export async function guessWord(
 export async function nextRound(roomId: string, io: Server) {
   const room = await getRedisRoom(roomId);
   if (!room) return;
+
+  // Continue the game even with 1 player - no player count validation!
+  // The game will continue regardless of how many players remain
 
   // Set the current player
   const currentPlayer = room.players[room.gameState.currentPlayer];
@@ -366,7 +393,8 @@ export async function endGame(roomId: string, io: Server) {
   const room = await getRedisRoom(roomId);
   if (!room) return;
 
-  clearTimers(room.roomId);
+  // CRITICAL FIX: Use clearAllRoomTimers to ensure ALL timers are cleared
+  clearAllRoomTimers(room.roomId);
 
   room.gameState.currentRound = 0;
   room.gameState.word = "";
@@ -379,11 +407,34 @@ export async function endGame(roomId: string, io: Server) {
   // Track metrics
   GameMetrics.trackGameEnded(0); // We could track actual duration if needed
 
-  if (!room.isPrivate) {
+  // CRITICAL FIX: Only auto-start for public rooms if there are 2+ players
+  // This prevents games from auto-starting when only 1 player remains after others leave
+  if (!room.isPrivate && room.players.length >= 2) {
     const timeOut = setTimeout(async () => {
-      await startGame(room, io);
+      // Re-check player count before starting (in case players left during the delay)
+      const updatedRoom = await getRedisRoom(roomId);
+      if (updatedRoom && updatedRoom.players.length >= 2 && updatedRoom.gameState.currentRound === 0) {
+        await startGame(updatedRoom, io);
+      } else {
+        logger.info("Skipping auto-start: insufficient players or game already started", {
+          roomId,
+          playerCount: updatedRoom?.players.length || 0,
+          currentRound: updatedRoom?.gameState.currentRound || -1
+        });
+      }
     }, WINNER_SHOW_TIME * 1000);
     startGameTimers.set(roomId, timeOut);
+  } else {
+    // Clear any existing auto-start timer if we're not starting a new game
+    if (startGameTimers.has(roomId)) {
+      clearTimeout(startGameTimers.get(roomId));
+      startGameTimers.delete(roomId);
+      logger.info("Cleared auto-start timer: insufficient players or private room", {
+        roomId,
+        playerCount: room.players.length,
+        isPrivate: room.isPrivate
+      });
+    }
   }
 }
 
@@ -475,12 +526,15 @@ export async function handleDrawAction(
 }
 
 export const handlePlayerLeft = async (socket: Socket, io: Server) => {
-  const room = await getRoomFromSocket(socket);
+  let room = await getRoomFromSocket(socket);
   if (!room) return;
 
   const currentPlayer = room.players[room.gameState.currentPlayer];
   if (currentPlayer && currentPlayer.playerId === socket.id) {
     await endRound(room.roomId, io, RounEndReason.LEFT);
+    // Refresh room state after ending round
+    room = await getRedisRoom(room.roomId);
+    if (!room) return;
   }
 
   const player = room.players.find((e) => e.playerId === socket.id);
@@ -494,45 +548,46 @@ export const handlePlayerLeft = async (socket: Socket, io: Server) => {
   GameMetrics.trackPlayerLeft();
   
   if (room.players.length === 0) {
-    clearTimers(room.roomId); // Clear all timers before deletion
-    if (startGameTimers.has(room.roomId)) {
-      clearTimeout(startGameTimers.get(room.roomId));
-      startGameTimers.delete(room.roomId);
-    }
+    clearAllRoomTimers(room.roomId); // Clear all timers before deletion
     await deleteRedisRoom(room.roomId);
     GameMetrics.trackRoomDeleted();
     return;
   }
 
-  // Transfer host if the leaving player was host
+  // Transfer host if the leaving player was host (BEFORE saving to Redis)
   if (wasHost && room.isPrivate && room.players.length > 0) {
     const { transferHost } = await import("../utils/hostTransfer");
     await transferHost(room, io, player.playerId);
   }
 
-  await setRedisRoom(room.roomId, room);
-  socket.to(room.roomId).emit(GameEvent.PLAYER_LEFT, player);
-  if (room.players.length === 1 && room.gameState.currentRound >= 1) {
-    // No players left in the room
-    await endGame(room.roomId, io);
-
-    // not 2 players present so game will not start
-    if (!room.isPrivate) {
-      if (startGameTimers.has(room.roomId)) {
-        clearTimeout(startGameTimers.get(room.roomId));
-        startGameTimers.delete(room.roomId);
-      }
-    }
-  }
-
-  if (room.players.length <= 0) {
-    await deleteRedisRoom(room.roomId);
-    GameMetrics.trackRoomDeleted();
-    clearTimers(room.roomId);
+  // If only 1 player remains in LOBBY (not started), clear auto-start timers
+  // But DON'T end the game if it's already in progress - let it continue!
+  if (room.players.length === 1 && room.gameState.currentRound === 0) {
+    // Only clear auto-start if game hasn't started yet
     if (startGameTimers.has(room.roomId)) {
       clearTimeout(startGameTimers.get(room.roomId));
       startGameTimers.delete(room.roomId);
+      logger.info("Cleared auto-start timer: only 1 player in lobby", {
+        roomId: room.roomId,
+        remainingPlayer: room.players[0]?.name || 'unknown'
+      });
     }
+  }
+  // If game is in progress (currentRound >= 1), let it continue even with 1 player!
+
+  await setRedisRoom(room.roomId, room);
+  
+  // Emit PLAYER_LEFT event for UI updates
+  socket.to(room.roomId).emit(GameEvent.PLAYER_LEFT, player);
+  
+  // Also emit JOINED_ROOM to sync all clients with authoritative room state
+  // This ensures host transfer and game state reset are reflected immediately in all clients
+  io.to(room.roomId).emit(GameEvent.JOINED_ROOM, room);
+
+  if (room.players.length <= 0) {
+    clearAllRoomTimers(room.roomId);
+    await deleteRedisRoom(room.roomId);
+    GameMetrics.trackRoomDeleted();
   }
 };
 

@@ -5,17 +5,17 @@ export const ENV = {
   IS_PROD: import.meta.env.PROD,
   
   // TURN Server Configuration (Metered.ca - Primary)
-  TURN_USERNAME: import.meta.env.VITE_TURN_USERNAME || 'bc18db9f90e77e711532c0f8',
-  TURN_CREDENTIAL: import.meta.env.VITE_TURN_CREDENTIAL || 'Xb5WYlH/DbCVBSDH',
+  TURN_USERNAME: import.meta.env.VITE_TURN_USERNAME || '',
+  TURN_CREDENTIAL: import.meta.env.VITE_TURN_CREDENTIAL || '',
   
   // Fallback TURN Servers (PropVR)
-  FALLBACK_TURN_URL_1: import.meta.env.VITE_FALLBACK_TURN_URL_1 || 'turn:34.18.30.39:19303',
-  FALLBACK_TURN_USERNAME_1: import.meta.env.VITE_FALLBACK_TURN_USERNAME_1 || 'propvr',
-  FALLBACK_TURN_CREDENTIAL_1: import.meta.env.VITE_FALLBACK_TURN_CREDENTIAL_1 || 'revsmart@123',
+  FALLBACK_TURN_URL_1: import.meta.env.VITE_FALLBACK_TURN_URL_1 || '',
+  FALLBACK_TURN_USERNAME_1: import.meta.env.VITE_FALLBACK_TURN_USERNAME_1 || '',
+  FALLBACK_TURN_CREDENTIAL_1: import.meta.env.VITE_FALLBACK_TURN_CREDENTIAL_1 || '',
   
-  FALLBACK_TURN_URL_2: import.meta.env.VITE_FALLBACK_TURN_URL_2 || 'turn:20.197.40.183:19303',
-  FALLBACK_TURN_USERNAME_2: import.meta.env.VITE_FALLBACK_TURN_USERNAME_2 || 'propvr',
-  FALLBACK_TURN_CREDENTIAL_2: import.meta.env.VITE_FALLBACK_TURN_CREDENTIAL_2 || 'revsmart@123',
+  FALLBACK_TURN_URL_2: import.meta.env.VITE_FALLBACK_TURN_URL_2 || '',
+  FALLBACK_TURN_USERNAME_2: import.meta.env.VITE_FALLBACK_TURN_USERNAME_2 || '',
+  FALLBACK_TURN_CREDENTIAL_2: import.meta.env.VITE_FALLBACK_TURN_CREDENTIAL_2 || '',
 } as const
 
 export function getEnv<T = string>(key: string, defaultValue?: T): T {
