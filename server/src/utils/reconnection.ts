@@ -2,6 +2,7 @@ import { Server, Socket } from "socket.io";
 import { Player, Room, RoomState } from "../types";
 import { redisClient } from "./redis";
 import { logger } from "../config/logger";
+import { config } from "../config/env";
 
 // Reconnection data stored in Redis with TTL
 interface ReconnectionData {
@@ -11,7 +12,7 @@ interface ReconnectionData {
   wasHost: boolean;
 }
 
-const RECONNECTION_TTL = 60; // 60 seconds grace period
+const RECONNECTION_TTL = config.RECONNECTION_TTL_SECONDS; // Redis TTL (must be longer than setTimeout to ensure data exists when timeout fires)
 const RECONNECTION_PREFIX = "reconnection:";
 
 /**

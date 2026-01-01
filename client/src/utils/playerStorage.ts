@@ -178,6 +178,7 @@ export function hasStoredPlayerData(): boolean {
     const stored = localStorage.getItem(STORAGE_KEY);
     return !!stored;
   } catch (e) {
+    console.error('Error checking hasStoredPlayerData:', e);
     return false;
   }
 }

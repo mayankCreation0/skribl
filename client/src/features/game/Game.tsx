@@ -21,7 +21,7 @@ const Game = ({ room }: { room: Room }) => {
     defaultHeight: 50,
     minHeight: 30,
     maxHeight: 70,
-    storageKey: 'skrible-canvas-height',
+    storageKey: 'skribl-canvas-height',
   });
 
   return (

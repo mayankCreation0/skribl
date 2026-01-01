@@ -9,6 +9,7 @@ import { cn } from "../../utils/utils";
 import { getAvatarUrl, getAvatarForPlayer } from "../../utils/avatarUtils";
 import PlayerVoiceControls from "../voice/PlayerVoiceControls";
 import GlobalSpeakerControl from "../voice/GlobalSpeakerControl";
+import { voiceService } from "../../services/voiceService";
 
 interface LobbyProps {
   room: Room;
@@ -83,13 +84,26 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
     };
 
     const handlePlayerLeft = (player: Player) => {
-      console.log('Player left:', player);
+      console.log('👋 PLAYER_LEFT event received:', {
+        playerName: player.name,
+        playerId: player.playerId,
+        currentPlayers: room.players.map(p => ({ name: p.name, id: p.playerId })),
+        willRemove: player.playerId
+      });
       disconnectedPlayers.delete(player.playerId);
       
-      setRoom((prevRoom) => ({
-        ...prevRoom,
-        players: prevRoom.players.filter((p) => p.playerId !== player.playerId),
-      }));
+      setRoom((prevRoom) => {
+        const filteredPlayers = prevRoom.players.filter((p) => p.playerId !== player.playerId);
+        console.log('✅ Player removed from local state:', {
+          removedPlayer: player.name,
+          remainingPlayers: filteredPlayers.length,
+          players: filteredPlayers.map(p => ({ name: p.name, id: p.playerId }))
+        });
+        return {
+          ...prevRoom,
+          players: filteredPlayers,
+        };
+      });
     };
 
     const handlePlayerDisconnected = (data: { playerName: string; playerId: string }) => {
@@ -113,6 +127,16 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
         players: updatedRoom.players.map(p => ({ name: p.name, id: p.playerId }))
       });
       
+      // CRITICAL FIX: Clean up disconnected players map for players no longer in room
+      // This handles cases where room state updates remove players (e.g., after timeout)
+      const currentPlayerIds = new Set(updatedRoom.players.map(p => p.playerId));
+      for (const disconnectedPlayerId of Array.from(disconnectedPlayers.keys())) {
+        if (!currentPlayerIds.has(disconnectedPlayerId)) {
+          disconnectedPlayers.delete(disconnectedPlayerId);
+          console.log('🧹 Cleaned up disconnected player from room update:', disconnectedPlayerId);
+        }
+      }
+      
       // Replace entire room state with authoritative version from server
       // This prevents duplicates by syncing everyone to the same state
       setRoom(updatedRoom);
@@ -129,12 +153,27 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
       }));
     };
 
+    const handleHostTransferred = (data: { oldHostId: string; newHostId: string; newHostName: string }) => {
+      console.log('👑 HOST_TRANSFERRED event received:', {
+        oldHostId: data.oldHostId,
+        newHostId: data.newHostId,
+        newHostName: data.newHostName,
+        isMeNewHost: data.newHostId === socketId
+      });
+      
+      setRoom((prevRoom) => ({
+        ...prevRoom,
+        creator: data.newHostId,
+      }));
+    };
+
     socket.on(GameEvent.PLAYER_JOINED, handlePlayerJoined);
     socket.on(GameEvent.PLAYER_LEFT, handlePlayerLeft);
     socket.on(GameEvent.PLAYER_DISCONNECTED, handlePlayerDisconnected);
     socket.on(GameEvent.PLAYER_RECONNECTED, handlePlayerReconnected);
     socket.on(GameEvent.JOINED_ROOM, handleRoomUpdate);
     socket.on(GameEvent.SETTINGS_CHANGED, handleSettingsUpdated);
+    socket.on(GameEvent.HOST_TRANSFERRED, handleHostTransferred);
 
     return () => {
       socket.off(GameEvent.PLAYER_JOINED, handlePlayerJoined);
@@ -143,13 +182,29 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
       socket.off(GameEvent.PLAYER_RECONNECTED, handlePlayerReconnected);
       socket.off(GameEvent.JOINED_ROOM, handleRoomUpdate);
       socket.off(GameEvent.SETTINGS_CHANGED, handleSettingsUpdated);
+      socket.off(GameEvent.HOST_TRANSFERRED, handleHostTransferred);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [socketId]);
 
   const handleStartGame = () => {
+    // Validate player count before attempting to start
+    if (room.players.length < 2) {
+      console.warn("⚠️ Cannot start game: Need at least 2 players", {
+        currentPlayers: room.players.length
+      });
+      // The button should be disabled, but add extra safety check
+      return;
+    }
+
     // Prepare custom words if they exist in room settings
     const customWords = room.settings.customWords || [];
+
+    console.log("🎮 Starting game", {
+      roomId: room.roomId,
+      playersCount: room.players.length,
+      customWordsCount: customWords.length
+    });
 
     socket.emit(GameEvent.START_GAME, {
       words: customWords.length > 0 ? customWords : undefined,
@@ -157,8 +212,24 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
   };
 
   const handleLeaveRoom = () => {
+    console.log("🚪 User clicking leave room button");
+    
+    // Clean up voice chat before leaving
+    try {
+      console.log("🔇 Cleaning up voice chat before leaving");
+      voiceService.leaveVoiceChat();
+    } catch (error) {
+      console.error("Error cleaning up voice chat:", error);
+    }
+    
+    // Emit leave room event
     socket.emit(GameEvent.LEAVE_ROOM);
-    window.location.href = "/";
+    console.log("📤 Emitted LEAVE_ROOM event");
+    
+    // Navigate away after a short delay to allow server to process
+    setTimeout(() => {
+      window.location.href = "/";
+    }, 100);
   };
 
   const handleJoinOngoingGame = () => {
@@ -707,22 +778,32 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
               <span className="brutalist-button-text">Join Game</span>
             </button>
           ) : isHost ? (
-            <button
-                      onClick={handleStartGame}
-                      disabled={room.players.length < 2}
-              className="brutalist-button brutalist-button-primary w-full max-w-md mx-auto"
-            >
-              {room.players.length < 2 ? (
-                <span className="brutalist-button-text">Need 2 Players</span>
-              ) : (
-                <>
-                  <span className="brutalist-icon">
-                    <Play className="h-5 w-5" />
-                  </span>
-                  <span className="brutalist-button-text">START GAME</span>
-                </>
+            <div className="w-full max-w-md mx-auto">
+              <button
+                onClick={handleStartGame}
+                disabled={room.players.length < 2}
+                className={cn(
+                  "brutalist-button brutalist-button-primary w-full",
+                  room.players.length < 2 && "opacity-60 cursor-not-allowed"
+                )}
+              >
+                {room.players.length < 2 ? (
+                  <span className="brutalist-button-text">Invite at least one more player to start the game</span>
+                ) : (
+                  <>
+                    <span className="brutalist-icon">
+                      <Play className="h-5 w-5" />
+                    </span>
+                    <span className="brutalist-button-text">START GAME</span>
+                  </>
+                )}
+              </button>
+              {room.players.length < 2 && (
+                <p className="mt-2 text-xs text-center text-gray-600 dark:text-gray-400">
+                  {room.players.length === 1 ? "You need at least 1 more player" : `You need ${2 - room.players.length} more player${2 - room.players.length > 1 ? 's' : ''}`}
+                </p>
               )}
-            </button>
+            </div>
           ) : (
             <div className="w-full max-w-md mx-auto h-14 flex items-center justify-center bg-amber-50 dark:bg-amber-900/20 border-2 border-amber-300 dark:border-amber-700 rounded">
               <span className="text-sm font-semibold text-amber-700 dark:text-amber-400">

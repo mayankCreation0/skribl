@@ -42,9 +42,13 @@ const envSchema = z.object({
   MAX_WORD_LENGTH: z.string().default("50").transform(Number),
   
   // Game
-  ROOM_TTL_SECONDS: z.string().default("3600").transform(Number),
+  ROOM_TTL_SECONDS: z.string().default("3").transform(Number), // in seconds
   MAX_NAME_LENGTH: z.string().default("20").transform(Number),
   MIN_NAME_LENGTH: z.string().default("1").transform(Number),
+  
+  // Reconnection
+  RECONNECTION_TTL_SECONDS: z.string().default("18").transform(Number), // Redis TTL for reconnection data (must be > RECONNECTION_TIMEOUT)
+  RECONNECTION_TIMEOUT_SECONDS: z.string().default("15").transform(Number), // How long to wait before kicking disconnected player
   
   // Monitoring
   SENTRY_DSN: z.string().optional(),

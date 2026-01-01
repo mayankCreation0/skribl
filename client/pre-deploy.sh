@@ -1,9 +1,9 @@
 #!/bin/bash
 
-# Skrible Client - Pre-deployment Build Script
+# skribl Client - Pre-deployment Build Script
 # This script ensures everything is ready for production deployment
 
-echo "🎨 Skrible Client - Pre-deployment Check"
+echo "🎨 skribl Client - Pre-deployment Check"
 echo "========================================"
 echo ""
 

@@ -6,6 +6,7 @@ export const SOCKET_CONFIG = {
   MAX_RECONNECT_ATTEMPTS: 5,
   PING_INTERVAL: 5000,
   MESSAGE_QUEUE_LIMIT: 50,
+  RECONNECTION_TTL: 3, // in seconds
 }
 
 export const GAME_CONFIG = {

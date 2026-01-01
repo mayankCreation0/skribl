@@ -1,4 +1,4 @@
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useRoom } from "../../context/RoomContext";
 import { getAvatarUrl } from "../../utils/avatarUtils";
 import { motion } from "framer-motion";
@@ -11,12 +11,75 @@ import Lottie from 'lottie-react';
 import trophyAnimation from '../../../public/trophy.json';
 import confettiAnimation from '../../../public/confetti.json';
 import { socket } from "../../services/socket";
+import { useEffect, useRef } from "react";
+import { GameEvent, Room } from "../../types";
 
 export default function Leaderboard() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const roomId = searchParams.get("roomId");
   const { players, settings } = useRoom();
+  
+  // Track disconnected players for showing reconnecting status
+  const disconnectedPlayers = useRef<Map<string, boolean>>(new Map()).current;
+
+  // Listen for disconnection/reconnection events
+  useEffect(() => {
+    const handlePlayerDisconnected = (data: { playerName: string; playerId: string }) => {
+      console.log('⚠️ Player disconnected on leaderboard:', data);
+      disconnectedPlayers.set(data.playerId, true);
+      // Trigger re-render
+      window.dispatchEvent(new Event('reconnection-update'));
+    };
+
+    const handlePlayerReconnected = (data: { playerName: string; playerId: string }) => {
+      console.log('🔄 Player reconnected on leaderboard:', data);
+      disconnectedPlayers.delete(data.playerId);
+      // Trigger re-render
+      window.dispatchEvent(new Event('reconnection-update'));
+    };
+
+    const handlePlayerLeft = (player: { playerId: string }) => {
+      console.log('👋 Player left leaderboard:', player);
+      // Clean up disconnected players map when player actually leaves
+      if (disconnectedPlayers.has(player.playerId)) {
+        disconnectedPlayers.delete(player.playerId);
+        console.log('🧹 Cleaned up disconnected player from leaderboard:', player.playerId);
+      }
+    };
+
+    const handleRoomUpdate = (updatedRoom: Room) => {
+      console.log('🔄 JOINED_ROOM event on leaderboard - full room update');
+      
+      // Clean up disconnected players map for players no longer in room
+      const currentPlayerIds = new Set(updatedRoom.players.map((p) => p.playerId));
+      for (const disconnectedPlayerId of Array.from(disconnectedPlayers.keys())) {
+        if (!currentPlayerIds.has(disconnectedPlayerId)) {
+          disconnectedPlayers.delete(disconnectedPlayerId);
+          console.log('🧹 Cleaned up disconnected player from leaderboard room update:', disconnectedPlayerId);
+        }
+      }
+    };
+
+    // Force re-render on custom event
+    const handleReconnectionUpdate = () => {
+      // This will cause a re-render
+      const event = new Event('dummy');
+      window.dispatchEvent(event);
+    };
+
+    socket.on(GameEvent.PLAYER_DISCONNECTED, handlePlayerDisconnected);
+    socket.on(GameEvent.PLAYER_RECONNECTED, handlePlayerReconnected);
+    socket.on(GameEvent.PLAYER_LEFT, handlePlayerLeft);
+    socket.on(GameEvent.JOINED_ROOM, handleRoomUpdate);
+    window.addEventListener('reconnection-update', handleReconnectionUpdate);
+
+    return () => {
+      socket.off(GameEvent.PLAYER_DISCONNECTED, handlePlayerDisconnected);
+      socket.off(GameEvent.PLAYER_RECONNECTED, handlePlayerReconnected);
+      socket.off(GameEvent.PLAYER_LEFT, handlePlayerLeft);
+      socket.off(GameEvent.JOINED_ROOM, handleRoomUpdate);
+      window.removeEventListener('reconnection-update', handleReconnectionUpdate);
+    };
+  }, [disconnectedPlayers]);
 
   // Sort players by score
   const sortedPlayers = [...players].sort((a, b) => b.score - a.score);
@@ -26,11 +89,7 @@ export default function Leaderboard() {
   const runnersUp = sortedPlayers.slice(3);
 
   const handleReturnToLobby = () => {
-    if (roomId) {
-      navigate(`/?roomId=${roomId}`);
-    } else {
-      navigate("/");
-    }
+    navigate("/");
   };
 
   const getPodiumColor = (position: number) => {
@@ -144,6 +203,11 @@ export default function Leaderboard() {
                   <p className="text-xs md:text-sm font-bold text-gray-900 dark:text-white truncate max-w-[70px] md:max-w-[100px] mb-1">
                     {topThree[1].name}
                   </p>
+                  {disconnectedPlayers.has(topThree[1].playerId) && (
+                    <span className="text-xs text-orange-600 dark:text-orange-400 font-medium animate-pulse mb-1">
+                      Reconnecting...
+                    </span>
+                  )}
                   {/* Voice Controls */}
                   <div className="mb-1">
                     <PlayerVoiceControls 
@@ -187,6 +251,11 @@ export default function Leaderboard() {
                   <p className="text-sm md:text-base font-bold text-gray-900 dark:text-white truncate max-w-[80px] md:max-w-[120px] mb-1">
                     {topThree[0].name}
                   </p>
+                  {disconnectedPlayers.has(topThree[0].playerId) && (
+                    <span className="text-xs text-orange-600 dark:text-orange-400 font-medium animate-pulse mb-1">
+                      Reconnecting...
+                    </span>
+                  )}
                   {/* Voice Controls */}
                   <div className="mb-1">
                     <PlayerVoiceControls 
@@ -227,6 +296,11 @@ export default function Leaderboard() {
                   <p className="text-xs md:text-sm font-bold text-gray-900 dark:text-white truncate max-w-[70px] md:max-w-[100px] mb-1">
                     {topThree[2].name}
                   </p>
+                  {disconnectedPlayers.has(topThree[2].playerId) && (
+                    <span className="text-xs text-orange-600 dark:text-orange-400 font-medium animate-pulse mb-1">
+                      Reconnecting...
+                    </span>
+                  )}
                   {/* Voice Controls */}
                   <div className="mb-1">
                     <PlayerVoiceControls 
@@ -277,6 +351,11 @@ export default function Leaderboard() {
                     </div>
                     <div className="flex-1">
                       <p className="text-base font-bold text-gray-900 dark:text-white">{player.name}</p>
+                      {disconnectedPlayers.has(player.playerId) && (
+                        <span className="text-xs text-orange-600 dark:text-orange-400 font-medium animate-pulse">
+                          Reconnecting...
+                        </span>
+                      )}
                       <p className="text-xs text-gray-600 dark:text-gray-300 font-medium">{player.score} points</p>
                       {/* Voice Controls */}
                       <div className="mt-1">
@@ -324,6 +403,11 @@ export default function Leaderboard() {
                     <p className="text-sm font-semibold text-gray-900 dark:text-white">
                       {player.name}
                     </p>
+                    {disconnectedPlayers.has(player.playerId) && (
+                      <span className="text-xs text-orange-600 dark:text-orange-400 font-medium animate-pulse">
+                        Reconnecting...
+                      </span>
+                    )}
                     {player.score > 0 && (
                       <p className="text-xs text-green-600 dark:text-green-400 font-medium">
                         +{player.score} pts
