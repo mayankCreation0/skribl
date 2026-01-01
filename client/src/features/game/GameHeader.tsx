@@ -7,6 +7,7 @@ import { Clock, Pause, Home } from "lucide-react";
 import useIsMobile from "../../hooks/useIsMobile";
 import { useNavigate } from "react-router-dom";
 import { cn } from "../../utils/utils";
+import { voiceService } from "../../services/voiceService";
 
 const GameHeader = () => {
   const [word, setWord] = useState<string | number[]>("");
@@ -173,7 +174,24 @@ const GameHeader = () => {
   };
 
   const handleReturnHome = () => {
-    navigate('/');
+    console.log("🚪 User clicking Go Home button in game");
+    
+    // Clean up voice chat before leaving (same as lobby)
+    try {
+      console.log("🔇 Cleaning up voice chat before leaving game");
+      voiceService.leaveVoiceChat();
+    } catch (error) {
+      console.error("Error leaving voice chat:", error);
+    }
+    
+    // Emit leave room event to server (same as lobby)
+    socket.emit(GameEvent.LEAVE_ROOM);
+    console.log("📤 Emitted LEAVE_ROOM event from game");
+    
+    // Navigate away after a short delay to allow server to process (same as lobby)
+    setTimeout(() => {
+      window.location.href = "/";
+    }, 100);
   };
 
   const handleResume = () => {
