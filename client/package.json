@@ -1,16 +1,17 @@
 {
-  "name": "skrible-client",
+  "name": "skribl-client",
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Skrible - Free online multiplayer drawing and guessing game",
-  "author": "Skrible Team",
+  "description": "skribl - Free online multiplayer drawing and guessing game with voice chat",
+  "author": "skribl Team",
   "license": "MIT",
   "keywords": [
     "drawing game",
     "guessing game",
     "multiplayer",
     "online game",
+    "voice chat",
     "skribbl",
     "pictionary"
   ],

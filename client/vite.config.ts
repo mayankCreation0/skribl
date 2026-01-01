@@ -7,12 +7,13 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt', // Changed from 'autoUpdate' to 'prompt' for better control
       includeAssets: ['logo.png', 'robots.txt', 'sitemap.xml'],
+      injectRegister: 'auto',
       manifest: {
-        name: 'Skrible - Multiplayer Drawing Game',
-        short_name: 'Skrible',
-        description: 'Free online multiplayer drawing and guessing game. Draw, guess words, and compete with friends in real-time!',
+        name: 'skribl - Multiplayer Drawing Game',
+        short_name: 'skribl',
+        description: 'Free online multiplayer drawing and guessing game with voice chat. Draw, guess words, talk with friends, and compete in real-time!',
         theme_color: '#8b5cf6',
         background_color: '#ffffff',
         display: 'fullscreen',
@@ -23,15 +24,63 @@ export default defineConfig({
         icons: [
           {
             src: '/logo.png',
+            sizes: '72x72',
+            type: 'image/png',
+            purpose: 'any'
+          },
+          {
+            src: '/logo.png',
+            sizes: '96x96',
+            type: 'image/png',
+            purpose: 'any'
+          },
+          {
+            src: '/logo.png',
+            sizes: '128x128',
+            type: 'image/png',
+            purpose: 'any'
+          },
+          {
+            src: '/logo.png',
+            sizes: '144x144',
+            type: 'image/png',
+            purpose: 'any'
+          },
+          {
+            src: '/logo.png',
+            sizes: '152x152',
+            type: 'image/png',
+            purpose: 'any'
+          },
+          {
+            src: '/logo.png',
             sizes: '192x192',
             type: 'image/png',
-            purpose: 'any maskable'
+            purpose: 'any'
+          },
+          {
+            src: '/logo.png',
+            sizes: '384x384',
+            type: 'image/png',
+            purpose: 'any'
           },
           {
             src: '/logo.png',
             sizes: '512x512',
             type: 'image/png',
-            purpose: 'any maskable'
+            purpose: 'any'
+          },
+          {
+            src: '/logo.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'maskable'
+          },
+          {
+            src: '/logo.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable'
           }
         ],
         categories: ['games', 'entertainment'],
@@ -46,8 +95,58 @@ export default defineConfig({
         ]
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,wav,mp3}'],
+        // Don't cache socket.io and API requests
+        navigateFallback: 'index.html',
+        navigateFallbackDenylist: [/^\/api/, /socket\.io/],
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: false, // We'll handle this manually for better UX
+        // Import custom service worker logic
+        importScripts: ['sw-custom.js'],
         runtimeCaching: [
+          // Network-only for Socket.IO (real-time connection)
+          {
+            urlPattern: /socket\.io/i,
+            handler: 'NetworkOnly',
+          },
+          // Network-only for API endpoints
+          {
+            urlPattern: /\/api\//i,
+            handler: 'NetworkOnly',
+          },
+          // Network first for game data with short cache
+          {
+            urlPattern: /\/(room|game|player)\//i,
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'game-data-cache',
+              networkTimeoutSeconds: 3,
+              expiration: {
+                maxEntries: 50,
+                maxAgeSeconds: 300, // 5 minutes
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+          // Cache-first for static assets (avatars, sounds)
+          {
+            urlPattern: /\/(avatars|sounds|assets)\//i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'static-assets-cache',
+              expiration: {
+                maxEntries: 100,
+                maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+          // Cache-first for Google Fonts
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
             handler: 'CacheFirst',
@@ -55,12 +154,12 @@ export default defineConfig({
               cacheName: 'google-fonts-cache',
               expiration: {
                 maxEntries: 10,
-                maxAgeSeconds: 60 * 60 * 24 * 365 // 1 year
+                maxAgeSeconds: 60 * 60 * 24 * 365, // 1 year
               },
               cacheableResponse: {
-                statuses: [0, 200]
-              }
-            }
+                statuses: [0, 200],
+              },
+            },
           },
           {
             urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
@@ -69,14 +168,29 @@ export default defineConfig({
               cacheName: 'gstatic-fonts-cache',
               expiration: {
                 maxEntries: 10,
-                maxAgeSeconds: 60 * 60 * 24 * 365 // 1 year
+                maxAgeSeconds: 60 * 60 * 24 * 365, // 1 year
               },
               cacheableResponse: {
-                statuses: [0, 200]
-              }
-            }
-          }
-        ]
+                statuses: [0, 200],
+              },
+            },
+          },
+          // Stale-while-revalidate for images
+          {
+            urlPattern: /\.(?:png|jpg|jpeg|svg|gif|webp|ico)$/i,
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'images-cache',
+              expiration: {
+                maxEntries: 100,
+                maxAgeSeconds: 60 * 60 * 24 * 7, // 7 days
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+        ],
       },
       devOptions: {
         enabled: false, // Enable in dev if you want to test
