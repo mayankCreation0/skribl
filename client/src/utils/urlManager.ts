@@ -59,6 +59,7 @@ export async function copyInviteLink(): Promise<boolean> {
         document.body.removeChild(textarea);
         return true;
       } catch (err) {
+        console.error('Failed to copy invite link:', err);
         document.body.removeChild(textarea);
         return false;
       }
@@ -77,12 +78,13 @@ export async function shareInviteLink(): Promise<boolean> {
   
   try {
     await navigator.share({
-      title: 'Join my Skrible game!',
-      text: 'Come play Skrible with me!',
+      title: 'Join my skribl game!',
+      text: 'Come play skribl with me!',
       url: link,
     });
     return true;
   } catch (err) {
+    console.error('Failed to share invite link:', err);
     // User cancelled or share failed
     return false;
   }

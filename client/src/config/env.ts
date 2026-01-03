@@ -3,6 +3,19 @@ export const ENV = {
   NODE_ENV: import.meta.env.MODE,
   IS_DEV: import.meta.env.DEV,
   IS_PROD: import.meta.env.PROD,
+  
+  // TURN Server Configuration (Metered.ca - Primary)
+  TURN_USERNAME: import.meta.env.VITE_TURN_USERNAME || '',
+  TURN_CREDENTIAL: import.meta.env.VITE_TURN_CREDENTIAL || '',
+  
+  // Fallback TURN Servers (PropVR)
+  FALLBACK_TURN_URL_1: import.meta.env.VITE_FALLBACK_TURN_URL_1 || '',
+  FALLBACK_TURN_USERNAME_1: import.meta.env.VITE_FALLBACK_TURN_USERNAME_1 || '',
+  FALLBACK_TURN_CREDENTIAL_1: import.meta.env.VITE_FALLBACK_TURN_CREDENTIAL_1 || '',
+  
+  FALLBACK_TURN_URL_2: import.meta.env.VITE_FALLBACK_TURN_URL_2 || '',
+  FALLBACK_TURN_USERNAME_2: import.meta.env.VITE_FALLBACK_TURN_USERNAME_2 || '',
+  FALLBACK_TURN_CREDENTIAL_2: import.meta.env.VITE_FALLBACK_TURN_CREDENTIAL_2 || '',
 } as const
 
 export function getEnv<T = string>(key: string, defaultValue?: T): T {

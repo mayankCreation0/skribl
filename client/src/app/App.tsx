@@ -7,6 +7,7 @@ import { ErrorBoundary } from "../components/common/ErrorBoundary";
 import { ConnectionStatus } from "../components/common/ConnectionStatus";
 import { ThemeToggle } from "../components/common/ThemeToggle";
 import { PWAInstallPrompt } from "../components/common/PWAInstallPrompt";
+import { PWAUpdatePrompt } from "../components/common/PWAUpdatePrompt";
 import { Toaster } from "../components/ui/toaster";
 import { useGameFlow } from "../hooks/useGameFlow";
 import { useFullscreenMode } from "../hooks/useFullscreenMode";
@@ -45,8 +46,9 @@ const Home: React.FC = () => {
         {/* Toast Notifications */}
         <Toaster />
         
-        {/* PWA Install Prompt */}
+        {/* PWA Prompts */}
         <PWAInstallPrompt />
+        <PWAUpdatePrompt />
       </div>
     </ErrorBoundary>
   );

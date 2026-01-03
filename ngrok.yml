@@ -1,9 +1,0 @@
-version: "2"
-authtoken: 2pwFABPbC5HkFlJ3pDAwCjoCHB1_6h1PYv9WZE5Bwgy9Xe16G
-tunnels:
-  client:
-    proto: http
-    addr: 5173
-  server:
-    proto: http
-    addr: 8000

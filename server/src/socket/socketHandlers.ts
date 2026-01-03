@@ -13,8 +13,10 @@ import {
   handleVoteKick,
   startGame,
   wordSelected,
+  clearAllRoomTimers,
 } from "../game/roomController";
 import { logger } from "../config/logger";
+import { config } from "../config/env";
 import {
   playerDataSchema,
   languageSchema,
@@ -39,6 +41,7 @@ import {
   registerSession, 
   removeSession 
 } from "../utils/sessionManager";
+import { transferHost } from "../utils/hostTransfer";
 
 // Rate limiting per socket
 const socketRateLimits = new Map<string, { count: number; resetTime: number }>();
@@ -626,42 +629,54 @@ export function setupSocket(io: Server) {
       try {
         logger.info("User explicitly leaving room", { socketId: socket.id });
         
+        // IMPORTANT: Get room BEFORE leaving it, so handlePlayerLeft can find it
+        const room = await getRoomFromSocket(socket);
+        const roomId = room?.roomId;
+        
         // Get all rooms this socket is in
         const socketRooms = Array.from(socket.rooms);
         
         // Clean up voice users from all rooms before leaving
-        socketRooms.forEach(roomId => {
-          if (roomId !== socket.id) {
-            if (roomVoiceUsers.has(roomId)) {
-              roomVoiceUsers.get(roomId)!.delete(socket.id);
+        socketRooms.forEach(roomIdToClean => {
+          if (roomIdToClean !== socket.id) {
+            if (roomVoiceUsers.has(roomIdToClean)) {
+              roomVoiceUsers.get(roomIdToClean)!.delete(socket.id);
               
               // Clean up empty maps
-              if (roomVoiceUsers.get(roomId)!.size === 0) {
-                roomVoiceUsers.delete(roomId);
+              if (roomVoiceUsers.get(roomIdToClean)!.size === 0) {
+                roomVoiceUsers.delete(roomIdToClean);
               }
               
               // Notify room that this user left voice
-              socket.to(roomId).emit(GameEvent.VOICE_USER_LEFT, {
+              socket.to(roomIdToClean).emit(GameEvent.VOICE_USER_LEFT, {
                 playerId: socket.id
               });
               
               logger.info("Cleaned up voice user on leave room", {
                 socketId: socket.id,
-                roomId,
-                remainingVoiceUsers: Array.from(roomVoiceUsers.get(roomId)?.keys() || [])
+                roomId: roomIdToClean,
+                remainingVoiceUsers: Array.from(roomVoiceUsers.get(roomIdToClean)?.keys() || [])
               });
             }
-            
-            socket.leave(roomId);
-            logger.info("Socket left room", {
-              socketId: socket.id,
-              roomId
-            });
           }
         });
         
-        // Handle player leaving logic for the game room
-        await handlePlayerLeft(socket, io);
+        // Handle player leaving logic for the game room (BEFORE leaving socket room)
+        // This ensures getRoomFromSocket can find the room
+        if (room) {
+          await handlePlayerLeft(socket, io);
+        }
+        
+        // Now leave all rooms after handling player left
+        socketRooms.forEach(roomIdToLeave => {
+          if (roomIdToLeave !== socket.id) {
+            socket.leave(roomIdToLeave);
+            logger.info("Socket left room", {
+              socketId: socket.id,
+              roomId: roomIdToLeave
+            });
+          }
+        });
       } catch (error) {
         logger.error("Error in LEAVE_ROOM", { socketId: socket.id, error });
       }
@@ -696,45 +711,130 @@ export function setupSocket(io: Server) {
           });
           
           // Schedule removal after grace period using playerToken
+          const disconnectedSocketId = socket.id; // Store socket ID before disconnect
+          const playerTokenForTimeout = auth.playerToken!; // Store token for timeout
+          
           setTimeout(async () => {
+            logger.info(`Timeout callback executing after ${config.RECONNECTION_TIMEOUT_SECONDS} seconds`, {
+              playerToken: playerTokenForTimeout,
+              socketId: disconnectedSocketId
+            });
+            
             // Check if player reconnected by looking up their token
-            const reconnectionData = await getReconnectionData(auth.playerToken!);
+            const reconnectionData = await getReconnectionData(playerTokenForTimeout);
             
             if (reconnectionData) {
+              logger.info("Reconnection data found - player did not reconnect", {
+                roomId: reconnectionData.roomId,
+                playerName: reconnectionData.playerData.name,
+                oldSocketId: disconnectedSocketId
+              });
+              
               // Player never reconnected, remove them
-              const currentRoom = await getRedisRoom(reconnectionData.roomId);
+              let currentRoom = await getRedisRoom(reconnectionData.roomId);
               if (currentRoom) {
-                // Find player by old socket ID and remove
+                // Find player by old socket ID (stored in playerData.playerId)
+                // Use the playerId from reconnection data as it's the authoritative source
+                const playerIdToRemove = reconnectionData.playerData.playerId || disconnectedSocketId;
                 const playerIndex = currentRoom.players.findIndex(
-                  (p) => p.playerId === socket.id
+                  (p) => p.playerId === playerIdToRemove
                 );
+                
+                logger.info("Searching for player in room", {
+                  roomId: currentRoom.roomId,
+                  socketId: disconnectedSocketId,
+                  playerIdToRemove: playerIdToRemove,
+                  playerIndex,
+                  totalPlayers: currentRoom.players.length,
+                  playerIds: currentRoom.players.map(p => p.playerId)
+                });
                 
                 if (playerIndex !== -1) {
                   const removedPlayer = currentRoom.players[playerIndex];
+                  const wasHost = currentRoom.creator === playerIdToRemove;
+                  
+                  // Remove player from room
                   currentRoom.players.splice(playerIndex, 1);
+                  
+                  // If removed player was host, transfer host immediately BEFORE saving to Redis
+                  if (wasHost && currentRoom.isPrivate && currentRoom.players.length > 0) {
+                    await transferHost(currentRoom, io, playerIdToRemove);
+                    logger.info("Host transferred after grace period removal", {
+                      roomId: currentRoom.roomId,
+                      oldHost: playerIdToRemove,
+                      newHost: currentRoom.creator
+                    });
+                  }
+                  
+                  // If only 1 player remains in LOBBY (not started), clear auto-start timers
+                  // But DON'T end the game if it's in progress - let it continue!
+                  if (currentRoom.players.length === 1 && currentRoom.gameState.currentRound === 0) {
+                    // Only clear auto-start if game hasn't started yet
+                    const { clearAllRoomTimers } = await import("../game/roomController");
+                    clearAllRoomTimers(currentRoom.roomId);
+                    logger.info("Cleared auto-start timer after timeout: only 1 player in lobby", {
+                      roomId: currentRoom.roomId,
+                      remainingPlayer: currentRoom.players[0]?.name || 'unknown'
+                    });
+                  }
+                  // If game is in progress (currentRound >= 1), let it continue even with 1 player!
                   
                   await setRedisRoom(currentRoom.roomId, currentRoom);
                   
-                  io.to(currentRoom.roomId).emit(GameEvent.PLAYER_LEFT, removedPlayer);
-                  
-                  logger.info("Player removed after grace period", {
+                  logger.info("Emitting PLAYER_LEFT event", {
                     playerName: removedPlayer.name,
-                    socketId: socket.id,
+                    playerId: removedPlayer.playerId,
                     roomId: currentRoom.roomId
                   });
                   
-                  // Clean up empty rooms
+                  // Emit PLAYER_LEFT event for UI updates
+                  io.to(currentRoom.roomId).emit(GameEvent.PLAYER_LEFT, removedPlayer);
+                  
+                  // Also emit JOINED_ROOM to sync all clients with authoritative room state
+                  // This ensures host transfer, player removal, and game state reset are reflected immediately
+                  io.to(currentRoom.roomId).emit(GameEvent.JOINED_ROOM, currentRoom);
+                  
+                  logger.info("Player removed after grace period", {
+                    playerName: removedPlayer.name,
+                    socketId: disconnectedSocketId,
+                    roomId: currentRoom.roomId,
+                    wasHost,
+                    remainingPlayers: currentRoom.players.length,
+                    newHost: currentRoom.creator
+                  });
+                  
+                  // Auto-delete room if no players remaining
                   if (currentRoom.players.length === 0) {
+                    // Clear all timers before deleting room
+                    const { clearAllRoomTimers } = await import("../game/roomController");
+                    clearAllRoomTimers(currentRoom.roomId);
                     await deleteRedisRoom(currentRoom.roomId);
+                    logger.info("Room deleted - no players remaining", {
+                      roomId: currentRoom.roomId
+                    });
                   }
+                } else {
+                  logger.warn("Player not found in room during timeout callback", {
+                    roomId: currentRoom.roomId,
+                    socketId: disconnectedSocketId,
+                    playerIdToRemove: playerIdToRemove,
+                    playersInRoom: currentRoom.players.map(p => ({ id: p.playerId, name: p.name }))
+                  });
                 }
+              } else {
+                logger.warn("Room not found during timeout callback", {
+                  roomId: reconnectionData.roomId
+                });
               }
               
               // Clear reconnection data
-              await clearReconnectionData(auth.playerToken!);
+              await clearReconnectionData(playerTokenForTimeout);
+            } else {
+              logger.info("Reconnection data not found - player already reconnected or data expired", {
+                playerToken: playerTokenForTimeout
+              });
             }
-            // If reconnectionData is null, player already reconnected successfully
-          }, 60 * 1000); // 60 second grace period (matches RECONNECTION_TTL)
+          }, config.RECONNECTION_TIMEOUT_SECONDS * 1000); // Kick player after timeout (must be < RECONNECTION_TTL)
         } else {
           // Not in a game or no token, remove immediately
           await handlePlayerLeft(socket, io);

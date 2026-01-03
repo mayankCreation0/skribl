@@ -7,7 +7,7 @@ Disallow: /api/
 Disallow: /*.json$
 
 # Sitemap location
-Sitemap: https://skrible.vercel.app/sitemap.xml
+Sitemap: https://skribl.vercel.app/sitemap.xml
 
 # Crawl-delay for polite crawling
 Crawl-delay: 1

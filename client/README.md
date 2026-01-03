@@ -1,12 +1,12 @@
-# 🎨 Skrible - Multiplayer Drawing Game
+# 🎨 skribl - Multiplayer Drawing Game
 
 <div align="center">
 
-![Skrible Logo](public/logo.png)
+![skribl Logo](public/logo.png)
 
 **Free Online Multiplayer Drawing & Guessing Game**
 
-[Play Now](https://skrible.vercel.app) | [Report Bug](https://github.com/yourusername/skrible/issues) | [Request Feature](https://github.com/yourusername/skrible/issues)
+[Play Now](https://skribl.vercel.app) | [Report Bug](https://github.com/yourusername/skribl/issues) | [Request Feature](https://github.com/yourusername/skribl/issues)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.5-blue)](https://www.typescriptlang.org/)
@@ -19,13 +19,14 @@
 
 ## 📖 About
 
-Skrible is a fun, interactive multiplayer drawing and guessing game where players take turns drawing words while others try to guess what's being drawn. Compete with friends in real-time, earn points for correct guesses, and climb the leaderboard!
+skribl is a fun, interactive multiplayer drawing and guessing game with integrated voice chat where players take turns drawing words while others try to guess what's being drawn. Talk with friends while you play, compete in real-time, earn points for correct guesses, and climb the leaderboard!
 
 ### ✨ Key Features
 
 - 🎨 **Real-time Drawing Canvas** - Smooth, responsive drawing with multiple colors and tools
 - 👥 **Multiplayer Support** - Play with 2-12 players simultaneously
-- 💬 **Live Chat System** - Communicate with other players in real-time
+- 🎤 **Voice Chat** - Talk with friends while playing using integrated WebRTC voice communication
+- 💬 **Live Chat System** - Text chat with other players in real-time
 - 🏆 **Scoring System** - Earn points for quick guesses and creative drawings
 - 🎮 **Multiple Game Modes** - Public rooms, private rooms, custom words
 - 📱 **Responsive Design** - Play on desktop, tablet, or mobile
@@ -45,10 +46,10 @@ Skrible is a fun, interactive multiplayer drawing and guessing game where player
 
 ```bash
 # Clone the repository
-git clone https://github.com/yourusername/skrible.git
+git clone https://github.com/yourusername/skribl.git
 
 # Navigate to client directory
-cd skrible/client
+cd skribl/client
 
 # Install dependencies
 npm install
@@ -153,7 +154,7 @@ See [DEPLOYMENT.md](./DEPLOYMENT.md) for detailed deployment instructions.
 
 **Quick Deploy:**
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/yourusername/skrible)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/yourusername/skribl)
 
 1. Click the button above
 2. Set environment variable: `VITE_SERVER_URL`
@@ -209,7 +210,8 @@ After deployment, submit to search engines:
 
 ### Social Features
 
-- Live chat during gameplay
+- **Voice Chat** - WebRTC-powered real-time voice communication
+- Live text chat during gameplay
 - Player avatars
 - Real-time player list
 - Connection status indicators
@@ -310,15 +312,15 @@ This project is licensed under the MIT License - see the [LICENSE](../LICENSE) f
 
 ## 📞 Support
 
-- 📧 Email: support@skrible.com
-- 💬 Discord: [Join our community](https://discord.gg/skrible)
+- 📧 Email: support@skribl.com
+- 💬 Discord: [Join our community](https://discord.gg/skribl)
 - 🐦 Twitter: [@skribleGame](https://twitter.com/skribleGame)
-- 🐛 Issues: [GitHub Issues](https://github.com/yourusername/skrible/issues)
+- 🐛 Issues: [GitHub Issues](https://github.com/yourusername/skribl/issues)
 
 ## 🗺️ Roadmap
 
+- [x] Voice chat support ✅
 - [ ] Mobile app (React Native)
-- [ ] Voice chat support
 - [ ] Tournament mode
 - [ ] Leaderboards and achievements
 - [ ] More drawing tools (shapes, fill)
@@ -331,8 +333,8 @@ This project is licensed under the MIT License - see the [LICENSE](../LICENSE) f
 
 <div align="center">
 
-**Made with ❤️ by the Skrible Team**
+**Made with ❤️ by the skribl Team**
 
-[⬆ back to top](#-skrible---multiplayer-drawing-game)
+[⬆ back to top](#-skribl---multiplayer-drawing-game)
 
 </div>

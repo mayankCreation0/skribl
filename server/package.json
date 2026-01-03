@@ -17,7 +17,7 @@
   },
   "author": "",
   "license": "ISC",
-  "description": "Production-grade multiplayer drawing and guessing game server",
+  "description": "Production-grade multiplayer drawing and guessing game server with voice chat support",
   "dependencies": {
     "@socket.io/redis-adapter": "^8.3.0",
     "bad-words": "^4.0.0",

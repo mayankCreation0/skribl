@@ -95,8 +95,8 @@ export default function PlayerCard({
   const avatarUrl = getAvatarUrl(avatarId);
 
   // Find highest scorer (index 0 after sorting by score)
-  const isHighestScorer = index === 0 && players.length > 0;
-  console.log(isHighestScorer)
+  // const isHighestScorer = index === 0 && players.length > 0;
+  // console.log(isHighestScorer)
   const isCurrentDrawer = player.playerId === currentPlayer?.playerId;
 
   const handleVoteKick = () => {

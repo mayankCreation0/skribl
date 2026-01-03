@@ -7,21 +7,71 @@ import App from './App.tsx';
 import Leaderboard from '../features/game/Leaderboard.tsx';
 import '../index.css';
 
-// Register service worker for PWA
+// Enhanced service worker registration for PWA - Optimized for performance
+// Register asynchronously to avoid blocking initial render
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
+  // Use requestIdleCallback for non-critical registration, fallback to immediate async
+  const registerSW = () => {
     navigator.serviceWorker.register('/sw.js', { scope: '/' })
       .then(registration => {
-        console.log('✅ Service Worker registered successfully:', registration.scope);
+        // Only log in development to avoid console overhead
+        if (import.meta.env.DEV) {
+          console.log('✅ Service Worker registered successfully:', registration.scope);
+        }
         
-        // Check for updates every 60 seconds
+        // Listen for updates
+        registration.addEventListener('updatefound', () => {
+          const newWorker = registration.installing;
+          if (newWorker) {
+            if (import.meta.env.DEV) {
+              console.log('🔄 New Service Worker found, installing...');
+            }
+            
+            newWorker.addEventListener('statechange', () => {
+              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                if (import.meta.env.DEV) {
+                  console.log('✅ New Service Worker installed, update available');
+                }
+              }
+            });
+          }
+        });
+        
+        // Check for updates periodically (reduced frequency for better performance)
         setInterval(() => {
           registration.update();
-        }, 60000);
+        }, 5 * 60000); // Every 5 minutes instead of 1 minute
+
+        // Handle messages from service worker
+        navigator.serviceWorker.addEventListener('message', (event) => {
+          if (event.data && event.data.type === 'SW_UPDATED') {
+            if (import.meta.env.DEV) {
+              console.log('📢 Service Worker updated');
+            }
+          }
+        });
       })
       .catch(error => {
-        console.warn('⚠️ Service Worker registration failed:', error);
+        // Only warn in development
+        if (import.meta.env.DEV) {
+          console.warn('⚠️ Service Worker registration failed:', error);
+        }
       });
+  };
+
+  // Register immediately but asynchronously (non-blocking)
+  if ('requestIdleCallback' in window) {
+    requestIdleCallback(registerSW, { timeout: 2000 });
+  } else {
+    // Fallback: use setTimeout with 0 delay for async execution
+    setTimeout(registerSW, 0);
+  }
+
+  // Listen for SKIP_WAITING message
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    if (event.data && event.data.type === 'SKIP_WAITING') {
+      window.location.reload();
+    }
   });
 }
 
