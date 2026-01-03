@@ -19,11 +19,11 @@ const Home: React.FC = () => {
 
   return (
     <ErrorBoundary>
-      <div className="h-screen w-screen bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-blue-500/10 dark:from-purple-900/20 dark:via-pink-900/20 dark:to-blue-900/20 overflow-hidden">
+      <div className="h-full w-screen flex flex-col bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-blue-500/10 dark:from-purple-900/20 dark:via-pink-900/20 dark:to-blue-900/20 overflow-hidden">
         {/* Only show header when NOT in game and NOT in lobby */}
         {!room && (
           <header className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-lg border-b border-border">
-            <div className="container mx-auto px-4 py-3 flex items-center justify-between">
+            <div className="container mx-auto px-4 py-2 flex items-center justify-between">
               <div className="flex items-center gap-4">
                 <h1 className="text-2xl md:text-3xl font-bold bg-gradient-to-r from-purple-600 via-pink-600 to-blue-600 bg-clip-text text-transparent font-heading">
                   🎨 Skribl
@@ -36,7 +36,7 @@ const Home: React.FC = () => {
         )}
 
         {/* Main Content */}
-        <main className={room ? "h-full w-full" : "pt-20 pb-8 px-4"}>
+        <main className={"pt-[76px] p-4 h-full w-full flex flex-col"}>
           {shouldShowGame && <Game room={room!} />}
           {shouldShowLobby && <Lobby room={room!} socketId={socket.id || ""} />}
           {!room && <JoinGameForm />}

@@ -18,6 +18,9 @@ const config = {
       },
     },
     extend: {
+      screens: {
+        'slider': '1250px',
+      },
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],
         heading: ['Fredoka', 'Inter', 'system-ui', 'sans-serif'],
