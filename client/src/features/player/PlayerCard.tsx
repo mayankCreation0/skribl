@@ -5,7 +5,7 @@ import { useRoom } from "../../context/RoomContext";
 import { VolumeXIcon } from "lucide-react";
 import { socket } from "../../services/socket";
 import Dialog from "../../components/ui/Dialog";
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Button } from "../../components/ui/button";
 import RoomLink from "../room/RoomLink";
 import { getAvatarUrl, getAvatarForPlayer } from "../../utils/avatarUtils";
@@ -25,6 +25,70 @@ export default function PlayerCard({
   const isPlayerSelf = player.playerId === socket.id;
   const isMuted = mutedPlayers.includes(player.playerId);
   const isMobile = useIsMobile();
+  const mobileRef = useRef<HTMLDivElement>(null);
+
+  // Aggressively enforce transform with !important
+  useEffect(() => {
+    if (!mobileRef.current) return;
+
+    let rafId: number;
+    let isActive = true;
+
+    const enforceTransform = () => {
+      if (!isActive || !mobileRef.current) return;
+
+      const currentTransform = mobileRef.current.style.transform || '';
+      
+      // Check if there's an unwanted translateX (not 0px or 0)
+      const hasUnwantedTranslateX = currentTransform.includes('translateX') && 
+        !currentTransform.includes('translateX(0px)') && 
+        !currentTransform.includes('translateX(0)');
+
+      if (hasUnwantedTranslateX || !currentTransform.includes('translateX(0px)')) {
+        // Extract translateY if it exists
+        const translateYMatch = currentTransform.match(/translateY\([^)]+\)/);
+        const translateY = translateYMatch ? translateYMatch[0] : '';
+        
+        // Build new transform: preserve translateY, force translateX(0px)
+        const newTransform = translateY 
+          ? `${translateY} translateX(0px)`.trim()
+          : 'translateX(0px)';
+        
+        // Force set with !important
+        mobileRef.current.style.setProperty('transform', newTransform, 'important');
+      }
+
+      // Continue checking
+      rafId = requestAnimationFrame(enforceTransform);
+    };
+
+    // Start continuous enforcement
+    enforceTransform();
+
+    // Also watch for style changes
+    const observer = new MutationObserver(() => {
+      if (mobileRef.current) {
+        const currentTransform = mobileRef.current.style.transform || '';
+        if (currentTransform.includes('translateX') && 
+            !currentTransform.includes('translateX(0px)') && 
+            !currentTransform.includes('translateX(0)')) {
+          enforceTransform();
+        }
+      }
+    });
+
+    observer.observe(mobileRef.current, { 
+      attributes: true, 
+      attributeFilter: ['style'],
+      attributeOldValue: true
+    });
+
+    return () => {
+      isActive = false;
+      cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
+  }, []);
 
   // Get avatar URL - use player's appearance[0] (avatarId) or fallback to generated avatar
   const avatarId = player.appearance?.[0] || player.avatarId || getAvatarForPlayer(player.playerId);
@@ -57,7 +121,8 @@ export default function PlayerCard({
     return (
       <>
         <motion.div
-          className="flex items-center gap-2 pr-2  py-2 rounded-md bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700"
+          ref={mobileRef}
+          className="flex items-center gap-2 px-2 py-2 rounded-md bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 no-translate-x"
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
         >

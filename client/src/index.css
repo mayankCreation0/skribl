@@ -1,5 +1,4 @@
-/* Fonts are now loaded via HTML link tags for better performance */
-/* Removed @import to avoid render-blocking */
+@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700;800&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -156,22 +155,14 @@ body {
     @apply font-heading;
   }
 
-  /* Custom scrollbar */
-  ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
+  /* Hide scrollbars globally */
+  * {
+    -ms-overflow-style: none;  /* IE and Edge */
+    scrollbar-width: none;  /* Firefox */
   }
-
-  ::-webkit-scrollbar-track {
-    @apply bg-muted/50;
-  }
-
-  ::-webkit-scrollbar-thumb {
-    @apply bg-primary/50 rounded-full;
-  }
-
-  ::-webkit-scrollbar-thumb:hover {
-    @apply bg-primary/70;
+  
+  *::-webkit-scrollbar {
+    display: none;  /* Chrome, Safari, Opera */
   }
 }
 
@@ -184,6 +175,17 @@ body {
   
   .scrollbar-hide::-webkit-scrollbar {
     display: none;  /* Chrome, Safari, Opera */
+  }
+
+  /* Thin scrollbar utility */
+
+  /* Prevent unwanted translateX transforms */
+  .no-translate-x {
+    transform: translateX(0px) !important;
+  }
+  
+  .no-translate-x[style*="transform"] {
+    transform: translateX(0px) !important;
   }
 
   /* Game-like gradient backgrounds */
@@ -345,21 +347,32 @@ body {
   align-items: center;
   justify-content: center;
   width: 100%;
-  height: 56px;
+  height: 44px;
   background-color: #000000;
   color: #ffffff;
   text-decoration: none;
-  border: 4px solid #000;
-  outline: 4px solid #f7f5f5;
-  box-shadow: 8px 8px 0 #000000;
+  border: 3px solid #000;
+  outline: 3px solid #f7f5f5;
+  box-shadow: 6px 6px 0 #000000;
   transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
-  padding: 0 16px;
+  padding: 0 12px;
   box-sizing: border-box;
   position: relative;
   overflow: hidden;
   font-weight: 700;
-  font-size: 1.125rem;
+  font-size: 0.875rem;
   cursor: pointer;
+}
+
+@media (min-width: 640px) {
+  .brutalist-button {
+    height: 56px;
+    border: 4px solid #000;
+    outline: 4px solid #f7f5f5;
+    box-shadow: 8px 8px 0 #000000;
+    padding: 0 16px;
+    font-size: 1.125rem;
+  }
 }
 
 .brutalist-button::before {
@@ -469,15 +482,23 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  margin-right: 12px;
+  width: 24px;
+  height: 24px;
+  margin-right: 8px;
   flex-shrink: 0;
   transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
   position: relative;
   z-index: 2;
   background-color: rgba(255, 255, 255, 0.1);
   border-radius: 4px;
+}
+
+@media (min-width: 640px) {
+  .brutalist-icon {
+    width: 32px;
+    height: 32px;
+    margin-right: 12px;
+  }
 }
 
 .brutalist-button:hover .brutalist-icon {
