@@ -292,7 +292,7 @@ cocktails
 mixed drinks
 appetizers
 starters
-entrees
+entries
 main course
 desserts
 snacks

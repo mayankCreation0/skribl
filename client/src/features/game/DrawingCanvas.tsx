@@ -569,16 +569,16 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
       {/* Fixed Toolbar at Bottom of Canvas */}
       {isDrawing && (
         <div className="w-full bg-white dark:bg-gray-900 border-t-2 border-gray-200 dark:border-gray-700">
-          <div className="max-w-6xl mx-auto px-2 py-2 sm:px-4 sm:py-4">
+          <div className="max-w-6xl mx-auto px-2 py-1 sm:px-4 sm:py-4">
             
             {/* Main Controls - Responsive Layout */}
-            <div className="flex flex-col gap-2 sm:gap-4">
+            <div className="flex flex-col gap-1 sm:gap-4">
               
               {/* Tools & Actions Row */}
               <div className="flex items-center justify-between gap-1.5 sm:gap-3">
                 
                 {/* Drawing Tools */}
-                <div className="flex items-center gap-1 sm:gap-2 bg-gray-100 dark:bg-gray-800 p-0.5 sm:p-1.5 rounded-lg sm:rounded-xl">
+                <div className="flex items-center bg-gray-100 dark:bg-gray-800 p-0.5 sm:p-1.5 rounded-lg sm:rounded-xl">
                   {[
                     { id: 'brush', icon: Brush, label: 'Brush' },
                     { id: 'eraser', icon: Eraser, label: 'Eraser' },
