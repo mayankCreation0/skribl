@@ -1,11 +1,10 @@
-import React from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { socket } from "../services/socket";
 import JoinGameForm from "../features/room/JoinGameForm";
 import Game from "../features/game/Game";
 import Lobby from "../features/room/Lobby";
 import { ErrorBoundary } from "../components/common/ErrorBoundary";
-import { ConnectionStatus } from "../components/common/ConnectionStatus";
-import { ThemeToggle } from "../components/common/ThemeToggle";
+import { Header } from "../components/layout/Header";
 import { PWAInstallPrompt } from "../components/common/PWAInstallPrompt";
 import { PWAUpdatePrompt } from "../components/common/PWAUpdatePrompt";
 import { Toaster } from "../components/ui/toaster";
@@ -18,26 +17,80 @@ const Home: React.FC = () => {
   // Enable fullscreen mode on mobile when room ID is in URL
   useFullscreenMode();
 
+  // Lobby chat state management
+  const [showChat, setShowChat] = useState(false);
+  const [chatMessage, setChatMessage] = useState("");
+  const [chatMessages, setChatMessages] = useState<Array<{ player: string; message: string; playerId: string }>>([]);
+  const [copied, setCopied] = useState(false);
+  const chatRef = useRef<HTMLDivElement>(null);
+  const chatDropdownRef = useRef<HTMLDivElement>(null);
+
+  const handleSendMessage = () => {
+    if (!chatMessage.trim() || !room) return;
+
+    const newMessage = {
+      player: room.players.find(p => p.playerId === socket.id)?.name || "You",
+      message: chatMessage,
+      playerId: socket.id || ""
+    };
+
+    setChatMessages(prev => [...prev, newMessage]);
+    setChatMessage("");
+  };
+
+  const handleCopyUrl = () => {
+    if (!room) return;
+    const url = `${window.location.origin}/?roomId=${room.roomId.toLowerCase()}`;
+    navigator.clipboard.writeText(url);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  // Close chat when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        chatRef.current &&
+        !chatRef.current.contains(event.target as Node) &&
+        chatDropdownRef.current &&
+        !chatDropdownRef.current.contains(event.target as Node)
+      ) {
+        setShowChat(false);
+      }
+    };
+
+    if (showChat) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [showChat]);
+
+  // Determine header type
+  const headerType = shouldShowGame ? 'game' : shouldShowLobby ? 'lobby' : 'home';
+
   return (
     <ErrorBoundary>
       <div className="h-full w-screen flex flex-col bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-blue-500/10 dark:from-purple-900/20 dark:via-pink-900/20 dark:to-blue-900/20 overflow-hidden">
-        {/* Show header when NOT in game (includes lobby and join form) */}
-        {!shouldShowGame && (
-          <header className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-lg border-b border-border">
-            <div className="container mx-auto px-4 py-2 flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <h1 className="text-2xl md:text-3xl font-bold bg-gradient-to-r from-purple-600 via-pink-600 to-blue-600 bg-clip-text text-transparent font-heading">
-                  🎨 Skribl
-                </h1>
-                <ConnectionStatus />
-              </div>
-              <ThemeToggle />
-            </div>
-          </header>
-        )}
-
         {/* Main Content */}
-        <main className={"pt-[76px] p-4 h-full w-full flex flex-col"}>
+        <main className={"  h-full w-full flex flex-col"}>
+          <Header 
+            type={headerType} 
+            room={room}
+            showChat={showChat}
+            setShowChat={setShowChat}
+            chatMessages={chatMessages}
+            chatMessage={chatMessage}
+            setChatMessage={setChatMessage}
+            handleSendMessage={handleSendMessage}
+            chatRef={chatRef}
+            chatDropdownRef={chatDropdownRef}
+            copied={copied}
+            handleCopyUrl={handleCopyUrl}
+            socketId={socket.id || ""}
+          />
           {shouldShowGame && <Game room={room!} />}
           {shouldShowLobby && <Lobby room={room!} socketId={socket.id || ""} />}
           {!room && <JoinGameForm />}
