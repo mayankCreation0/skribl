@@ -327,14 +327,14 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
       {showChat && (
         <div 
           ref={chatDropdownRef}
-          className="fixed right-4 top-20 w-80 max-h-[500px] bg-white dark:bg-gray-900 rounded-xl shadow-2xl border-2 border-purple-300 dark:border-purple-600 z-[9999] overflow-hidden"
+          className="fixed right-2 top-[48px] md:right-4 md:top-[56px] w-[calc(100vw-1rem)] md:w-80 max-h-[400px] md:max-h-[500px] bg-white dark:bg-gray-900 rounded-lg md:rounded-xl shadow-2xl border-2 border-purple-300 dark:border-purple-600 z-[9999] overflow-hidden"
         >
-          <div className="p-3 border-b-2 border-purple-300 dark:border-purple-700 bg-gradient-to-r from-purple-500 to-pink-500">
-            <h3 className="text-sm font-bold text-white">Chat</h3>
+          <div className="p-2 md:p-3 border-b-2 border-purple-300 dark:border-purple-700 bg-gradient-to-r from-purple-500 to-pink-500">
+            <h3 className="text-xs md:text-sm font-bold text-white">Chat</h3>
           </div>
-          <div className="h-60 overflow-y-auto p-3 space-y-2 bg-gradient-to-br from-purple-50/50 to-pink-50/50 dark:from-gray-800 dark:to-gray-900">
+          <div className="h-48 md:h-60 overflow-y-auto p-2 md:p-3 space-y-1.5 md:space-y-2 bg-gradient-to-br from-purple-50/50 to-pink-50/50 dark:from-gray-800 dark:to-gray-900">
             {chatMessages.length === 0 ? (
-              <p className="text-xs text-gray-500 dark:text-gray-400 text-center py-8">
+              <p className="text-[10px] md:text-xs text-gray-500 dark:text-gray-400 text-center py-6 md:py-8">
                 No messages yet. Start chatting!
               </p>
             ) : (
@@ -347,16 +347,16 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
                   <div 
                     key={idx} 
                     className={cn(
-                      "flex items-start gap-2 p-2 rounded-lg text-xs",
+                      "flex items-start gap-1.5 md:gap-2 p-1.5 md:p-2 rounded-lg text-[10px] md:text-xs",
                       msg.playerId === socketId 
-                        ? "bg-blue-100 dark:bg-blue-900/40 ml-4 border-2 border-blue-400 dark:border-blue-600"
-                        : "bg-white dark:bg-gray-700/80 mr-4 border-2 border-gray-300 dark:border-gray-600"
+                        ? "bg-blue-100 dark:bg-blue-900/40 ml-2 md:ml-4 border-2 border-blue-400 dark:border-blue-600"
+                        : "bg-white dark:bg-gray-700/80 mr-2 md:mr-4 border-2 border-gray-300 dark:border-gray-600"
                     )}
                   >
                     <img 
                       src={avatarSvg} 
                       alt={msg.player}
-                      className="w-6 h-6 rounded-full flex-shrink-0"
+                      className="w-5 h-5 md:w-6 md:h-6 rounded-full flex-shrink-0"
                     />
                     <div className="flex-1 min-w-0">
                       <span className="font-bold text-gray-900 dark:text-white">
@@ -369,44 +369,43 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
               })
             )}
           </div>
-          <div className="p-3 border-t-2 border-purple-300 dark:border-purple-700 bg-white dark:bg-gray-900 flex gap-2">
+          <div className="p-2 md:p-3 border-t-2 border-purple-300 dark:border-purple-700 bg-white dark:bg-gray-900 flex gap-1.5 md:gap-2">
             <input
               type="text"
               value={chatMessage}
               onChange={(e) => setChatMessage(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
               placeholder="Type something..."
-              className="flex-1 px-3 py-2 text-sm border-2 border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+              className="flex-1 px-2 py-1.5 md:px-3 md:py-2 text-xs md:text-sm border-2 border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
             />
             <button
               onClick={handleSendMessage}
-              className="px-4 py-2 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white text-sm rounded-lg font-semibold transition-all shadow-md hover:shadow-lg"
+              className="px-3 py-1.5 md:px-4 md:py-2 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white text-xs md:text-sm rounded-lg font-semibold transition-all shadow-md hover:shadow-lg"
             >
               Send
             </button>
           </div>
         </div>
       )}
-
       {/* Navbar */}
-      <div className="flex items-center justify-between px-4 py-3 bg-white/80 dark:bg-black/80 backdrop-blur-md border-b border-gray-200 dark:border-gray-800">
-            <div className="flex items-center gap-3">
-          <h1 className="text-lg font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+      <div className="flex items-center justify-between px-2 py-2 md:px-4 md:py-3 bg-white/80 dark:bg-black/80 backdrop-blur-md border-b border-gray-200 dark:border-gray-800">
+            <div className="flex items-center gap-1.5 md:gap-3">
+          <h1 className="text-2xl md:text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
             LOBBY
           </h1>
-          <div className="flex items-center gap-2 px-2 py-1 bg-gray-100 dark:bg-gray-800 rounded-md">
-            <span className="text-xs font-mono font-bold text-gray-700 dark:text-gray-300">
-              #{room.roomId.toUpperCase()}
+          <div className="flex items-center gap-1 md:gap-2 px-1.5 py-0.5 md:px-2 md:py-1 bg-gray-100 dark:bg-gray-800 rounded-md">
+            <span className="text-[10px] md:text-xs font-mono font-bold text-gray-700 dark:text-gray-300">
+              #{room?.roomId.toUpperCase()}
               </span>
             <button
               onClick={handleCopyUrl}
-              className="p-1 hover:bg-gray-200 dark:hover:bg-gray-700 rounded transition-colors"
+              className="p-0.5 md:p-1 hover:bg-gray-200 dark:hover:bg-gray-700 rounded transition-colors"
               title="Copy room link"
             >
               {copied ? (
-                <Check className="h-3 w-3 text-green-600" />
+                <Check className="h-2.5 w-2.5 md:h-3 md:w-3 text-green-600" />
               ) : (
-                <Copy className="h-3 w-3 text-gray-600 dark:text-gray-400" />
+                <Copy className="h-2.5 w-2.5 md:h-3 md:w-3 text-gray-600 dark:text-gray-400" />
               )}
             </button>
           </div>
@@ -415,11 +414,11 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
         <div className="relative" ref={chatRef}>
           <button
             onClick={() => setShowChat(!showChat)}
-            className="relative p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
+            className="relative p-1.5 md:p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
           >
-            <MessageCircle className="h-5 w-5 text-gray-700 dark:text-gray-300" />
+            <MessageCircle className="h-4 w-4 md:h-5 md:w-5 text-gray-700 dark:text-gray-300" />
             {unreadCount > 0 && (
-              <span className="absolute -top-1 -right-1 h-4 w-4 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center">
+              <span className="absolute -top-1 -right-1 h-3.5 w-3.5 md:h-4 md:w-4 bg-red-500 text-white text-[8px] md:text-[10px] font-bold rounded-full flex items-center justify-center">
                 {unreadCount > 9 ? '9+' : unreadCount}
               </span>
             )}
@@ -428,40 +427,40 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
       </div>
 
       {/* Settings Section */}
-      <div className="px-4 py-4 bg-white/60 dark:bg-black/60 backdrop-blur-sm border-b border-gray-200 dark:border-gray-800">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
-            <Settings className="h-4 w-4" />
+      <div className="px-2 py-2 md:px-4 md:py-4 bg-white/60 dark:bg-black/60 backdrop-blur-sm border-b border-gray-200 dark:border-gray-800">
+        <div className="flex items-center justify-between mb-2 md:mb-3">
+          <h2 className="text-xs md:text-sm font-bold text-gray-900 dark:text-white flex items-center gap-1.5 md:gap-2">
+            <Settings className="h-3.5 w-3.5 md:h-4 md:w-4" />
             Settings
           </h2>
           {isHost && (
             <button
               onClick={() => setShowSettings(true)}
-              className="text-xs px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-medium transition-colors"
+              className="text-[10px] md:text-xs px-1.5 py-0.5 md:px-2 md:py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-medium transition-colors"
             >
               Edit Rules
             </button>
           )}
         </div>
         
-        <div className="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-8 gap-2">
+        <div className="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-8 gap-1.5 md:gap-2">
           {/* Rounds */}
           <div 
-            className="relative bg-white/80 dark:bg-gray-800/80 rounded-lg p-2 text-center"
+            className="relative bg-white/80 dark:bg-gray-800/80 rounded-lg p-1 md:p-2 text-center"
             onMouseEnter={() => setHoveredSetting('rounds')}
             onMouseLeave={() => setHoveredSetting(null)}
           >
-            <Info className="absolute top-1 right-1 h-3 w-3 text-gray-400 dark:text-gray-500" />
-            <div className="text-blue-600 dark:text-blue-400 mb-1">
-              <svg className="h-4 w-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <Info className="absolute top-0.5 right-0.5 md:top-1 md:right-1 h-2.5 w-2.5 md:h-3 md:w-3 text-gray-400 dark:text-gray-500" />
+            <div className="text-blue-600 dark:text-blue-400 mb-0.5 md:mb-1">
+              <svg className="h-3 w-3 md:h-4 md:w-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
               </svg>
             </div>
-            <p className="text-[10px] text-gray-500 dark:text-gray-400 uppercase font-semibold">Rounds</p>
-            <p className="text-sm font-bold text-gray-900 dark:text-white">{room.settings.rounds}</p>
+            <p className="text-[8px] md:text-[10px] text-gray-500 dark:text-gray-400 uppercase font-semibold">Rounds</p>
+            <p className="text-xs md:text-sm font-bold text-gray-900 dark:text-white">{room.settings.rounds}</p>
             
             {hoveredSetting === 'rounds' && (
-              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 bg-gray-900 text-white text-[10px] rounded whitespace-nowrap z-10">
+              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-1 md:mb-2 px-1.5 py-0.5 md:px-2 md:py-1 bg-gray-900 text-white text-[8px] md:text-[10px] rounded whitespace-nowrap z-10">
                 {settingsInfo.rounds}
                 <div className="absolute top-full left-1/2 transform -translate-x-1/2 -mt-1">
                   <div className="border-4 border-transparent border-t-gray-900"></div>
@@ -472,21 +471,21 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
 
           {/* Draw Time */}
           <div 
-            className="relative bg-white/80 dark:bg-gray-800/80 rounded-lg p-2 text-center"
+            className="relative bg-white/80 dark:bg-gray-800/80 rounded-lg p-1 md:p-2 text-center"
             onMouseEnter={() => setHoveredSetting('drawTime')}
             onMouseLeave={() => setHoveredSetting(null)}
           >
-            <Info className="absolute top-1 right-1 h-3 w-3 text-gray-400 dark:text-gray-500" />
-            <div className="text-orange-600 dark:text-orange-400 mb-1">
-              <svg className="h-4 w-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <Info className="absolute top-0.5 right-0.5 md:top-1 md:right-1 h-2.5 w-2.5 md:h-3 md:w-3 text-gray-400 dark:text-gray-500" />
+            <div className="text-orange-600 dark:text-orange-400 mb-0.5 md:mb-1">
+              <svg className="h-3 w-3 md:h-4 md:w-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
             </div>
-            <p className="text-[10px] text-gray-500 dark:text-gray-400 uppercase font-semibold">Draw</p>
-            <p className="text-sm font-bold text-gray-900 dark:text-white">{room.settings.drawTime}s</p>
+            <p className="text-[8px] md:text-[10px] text-gray-500 dark:text-gray-400 uppercase font-semibold">Draw</p>
+            <p className="text-xs md:text-sm font-bold text-gray-900 dark:text-white">{room.settings.drawTime}s</p>
             
             {hoveredSetting === 'drawTime' && (
-              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 bg-gray-900 text-white text-[10px] rounded whitespace-nowrap z-10">
+              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-1 md:mb-2 px-1.5 py-0.5 md:px-2 md:py-1 bg-gray-900 text-white text-[8px] md:text-[10px] rounded whitespace-nowrap z-10">
                 {settingsInfo.drawTime}
                 <div className="absolute top-full left-1/2 transform -translate-x-1/2 -mt-1">
                   <div className="border-4 border-transparent border-t-gray-900"></div>
@@ -497,19 +496,19 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
 
           {/* Max Players */}
           <div 
-            className="relative bg-white/80 dark:bg-gray-800/80 rounded-lg p-2 text-center"
+            className="relative bg-white/80 dark:bg-gray-800/80 rounded-lg p-1 md:p-2 text-center"
             onMouseEnter={() => setHoveredSetting('players')}
             onMouseLeave={() => setHoveredSetting(null)}
           >
-            <Info className="absolute top-1 right-1 h-3 w-3 text-gray-400 dark:text-gray-500" />
-            <div className="text-purple-600 dark:text-purple-400 mb-1">
-              <Users className="h-4 w-4 mx-auto" />
+            <Info className="absolute top-0.5 right-0.5 md:top-1 md:right-1 h-2.5 w-2.5 md:h-3 md:w-3 text-gray-400 dark:text-gray-500" />
+            <div className="text-purple-600 dark:text-purple-400 mb-0.5 md:mb-1">
+              <Users className="h-3 w-3 md:h-4 md:w-4 mx-auto" />
             </div>
-            <p className="text-[10px] text-gray-500 dark:text-gray-400 uppercase font-semibold">Max</p>
-            <p className="text-sm font-bold text-gray-900 dark:text-white">{room.settings.players}</p>
+            <p className="text-[8px] md:text-[10px] text-gray-500 dark:text-gray-400 uppercase font-semibold">Max</p>
+            <p className="text-xs md:text-sm font-bold text-gray-900 dark:text-white">{room.settings.players}</p>
             
             {hoveredSetting === 'players' && (
-              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 bg-gray-900 text-white text-[10px] rounded whitespace-nowrap z-10">
+              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-1 md:mb-2 px-1.5 py-0.5 md:px-2 md:py-1 bg-gray-900 text-white text-[8px] md:text-[10px] rounded whitespace-nowrap z-10">
                 {settingsInfo.players}
                 <div className="absolute top-full left-1/2 transform -translate-x-1/2 -mt-1">
                   <div className="border-4 border-transparent border-t-gray-900"></div>
@@ -520,21 +519,21 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
 
           {/* Min Letters */}
           <div 
-            className="relative bg-white/80 dark:bg-gray-800/80 rounded-lg p-2 text-center"
+            className="relative bg-white/80 dark:bg-gray-800/80 rounded-lg p-1 md:p-2 text-center"
             onMouseEnter={() => setHoveredSetting('minLetters')}
             onMouseLeave={() => setHoveredSetting(null)}
           >
-            <Info className="absolute top-1 right-1 h-3 w-3 text-gray-400 dark:text-gray-500" />
-            <div className="text-green-600 dark:text-green-400 mb-1">
-              <svg className="h-4 w-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <Info className="absolute top-0.5 right-0.5 md:top-1 md:right-1 h-2.5 w-2.5 md:h-3 md:w-3 text-gray-400 dark:text-gray-500" />
+            <div className="text-green-600 dark:text-green-400 mb-0.5 md:mb-1">
+              <svg className="h-3 w-3 md:h-4 md:w-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129" />
               </svg>
             </div>
-            <p className="text-[10px] text-gray-500 dark:text-gray-400 uppercase font-semibold">Min</p>
-            <p className="text-sm font-bold text-gray-900 dark:text-white">3</p>
+            <p className="text-[8px] md:text-[10px] text-gray-500 dark:text-gray-400 uppercase font-semibold">Min</p>
+            <p className="text-xs md:text-sm font-bold text-gray-900 dark:text-white">3</p>
             
             {hoveredSetting === 'minLetters' && (
-              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 bg-gray-900 text-white text-[10px] rounded whitespace-nowrap z-10">
+              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-1 md:mb-2 px-1.5 py-0.5 md:px-2 md:py-1 bg-gray-900 text-white text-[8px] md:text-[10px] rounded whitespace-nowrap z-10">
                 {settingsInfo.minLetters}
                 <div className="absolute top-full left-1/2 transform -translate-x-1/2 -mt-1">
                   <div className="border-4 border-transparent border-t-gray-900"></div>
@@ -545,21 +544,21 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
 
           {/* Hints */}
           <div 
-            className="relative bg-white/80 dark:bg-gray-800/80 rounded-lg p-2 text-center"
+            className="relative bg-white/80 dark:bg-gray-800/80 rounded-lg p-1 md:p-2 text-center"
             onMouseEnter={() => setHoveredSetting('hints')}
             onMouseLeave={() => setHoveredSetting(null)}
           >
-            <Info className="absolute top-1 right-1 h-3 w-3 text-gray-400 dark:text-gray-500" />
-            <div className="text-yellow-600 dark:text-yellow-400 mb-1">
-              <svg className="h-4 w-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <Info className="absolute top-0.5 right-0.5 md:top-1 md:right-1 h-2.5 w-2.5 md:h-3 md:w-3 text-gray-400 dark:text-gray-500" />
+            <div className="text-yellow-600 dark:text-yellow-400 mb-0.5 md:mb-1">
+              <svg className="h-3 w-3 md:h-4 md:w-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
               </svg>
             </div>
-            <p className="text-[10px] text-gray-500 dark:text-gray-400 uppercase font-semibold">Hints</p>
-            <p className="text-sm font-bold text-gray-900 dark:text-white">{room.settings.hints}</p>
+            <p className="text-[8px] md:text-[10px] text-gray-500 dark:text-gray-400 uppercase font-semibold">Hints</p>
+            <p className="text-xs md:text-sm font-bold text-gray-900 dark:text-white">{room.settings.hints}</p>
             
             {hoveredSetting === 'hints' && (
-              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 bg-gray-900 text-white text-[10px] rounded whitespace-nowrap z-10">
+              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-1 md:mb-2 px-1.5 py-0.5 md:px-2 md:py-1 bg-gray-900 text-white text-[8px] md:text-[10px] rounded whitespace-nowrap z-10">
                 {settingsInfo.hints}
                 <div className="absolute top-full left-1/2 transform -translate-x-1/2 -mt-1">
                   <div className="border-4 border-transparent border-t-gray-900"></div>
@@ -570,21 +569,21 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
 
           {/* Language */}
           <div 
-            className="relative bg-white/80 dark:bg-gray-800/80 rounded-lg p-2 text-center"
+            className="relative bg-white/80 dark:bg-gray-800/80 rounded-lg p-1 md:p-2 text-center"
             onMouseEnter={() => setHoveredSetting('language')}
             onMouseLeave={() => setHoveredSetting(null)}
           >
-            <Info className="absolute top-1 right-1 h-3 w-3 text-gray-400 dark:text-gray-500" />
-            <div className="text-pink-600 dark:text-pink-400 mb-1">
-              <svg className="h-4 w-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <Info className="absolute top-0.5 right-0.5 md:top-1 md:right-1 h-2.5 w-2.5 md:h-3 md:w-3 text-gray-400 dark:text-gray-500" />
+            <div className="text-pink-600 dark:text-pink-400 mb-0.5 md:mb-1">
+              <svg className="h-3 w-3 md:h-4 md:w-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9" />
               </svg>
             </div>
-            <p className="text-[10px] text-gray-500 dark:text-gray-400 uppercase font-semibold">Lang</p>
-            <p className="text-sm font-bold text-gray-900 dark:text-white">{room.settings.language.substring(0, 2).toUpperCase()}</p>
+            <p className="text-[8px] md:text-[10px] text-gray-500 dark:text-gray-400 uppercase font-semibold">Lang</p>
+            <p className="text-xs md:text-sm font-bold text-gray-900 dark:text-white">{room.settings.language.substring(0, 2).toUpperCase()}</p>
             
             {hoveredSetting === 'language' && (
-              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 bg-gray-900 text-white text-[10px] rounded whitespace-nowrap z-10">
+              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-1 md:mb-2 px-1.5 py-0.5 md:px-2 md:py-1 bg-gray-900 text-white text-[8px] md:text-[10px] rounded whitespace-nowrap z-10">
                 {settingsInfo.language}
                 <div className="absolute top-full left-1/2 transform -translate-x-1/2 -mt-1">
                   <div className="border-4 border-transparent border-t-gray-900"></div>
@@ -595,21 +594,21 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
 
           {/* Custom Words Count */}
           <div 
-            className="relative bg-white/80 dark:bg-gray-800/80 rounded-lg p-2 text-center"
+            className="relative bg-white/80 dark:bg-gray-800/80 rounded-lg p-1 md:p-2 text-center"
             onMouseEnter={() => setHoveredSetting('customWords')}
             onMouseLeave={() => setHoveredSetting(null)}
           >
-            <Info className="absolute top-1 right-1 h-3 w-3 text-gray-400 dark:text-gray-500" />
-            <div className="text-indigo-600 dark:text-indigo-400 mb-1">
-              <svg className="h-4 w-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <Info className="absolute top-0.5 right-0.5 md:top-1 md:right-1 h-2.5 w-2.5 md:h-3 md:w-3 text-gray-400 dark:text-gray-500" />
+            <div className="text-indigo-600 dark:text-indigo-400 mb-0.5 md:mb-1">
+              <svg className="h-3 w-3 md:h-4 md:w-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
               </svg>
             </div>
-            <p className="text-[10px] text-gray-500 dark:text-gray-400 uppercase font-semibold">Custom</p>
-            <p className="text-sm font-bold text-gray-900 dark:text-white">{room.settings.customWords?.length || 0}</p>
+            <p className="text-[8px] md:text-[10px] text-gray-500 dark:text-gray-400 uppercase font-semibold">Custom</p>
+            <p className="text-xs md:text-sm font-bold text-gray-900 dark:text-white">{room.settings.customWords?.length || 0}</p>
             
             {hoveredSetting === 'customWords' && (
-              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 bg-gray-900 text-white text-[10px] rounded whitespace-nowrap z-10">
+              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-1 md:mb-2 px-1.5 py-0.5 md:px-2 md:py-1 bg-gray-900 text-white text-[8px] md:text-[10px] rounded whitespace-nowrap z-10">
                 {settingsInfo.customWords}
                 <div className="absolute top-full left-1/2 transform -translate-x-1/2 -mt-1">
                   <div className="border-4 border-transparent border-t-gray-900"></div>
@@ -620,21 +619,21 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
 
           {/* Only Custom */}
           <div 
-            className="relative bg-white/80 dark:bg-gray-800/80 rounded-lg p-2 text-center"
+            className="relative bg-white/80 dark:bg-gray-800/80 rounded-lg p-1 md:p-2 text-center"
             onMouseEnter={() => setHoveredSetting('onlyCustomWords')}
             onMouseLeave={() => setHoveredSetting(null)}
           >
-            <Info className="absolute top-1 right-1 h-3 w-3 text-gray-400 dark:text-gray-500" />
-            <div className="text-red-600 dark:text-red-400 mb-1">
-              <svg className="h-4 w-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <Info className="absolute top-0.5 right-0.5 md:top-1 md:right-1 h-2.5 w-2.5 md:h-3 md:w-3 text-gray-400 dark:text-gray-500" />
+            <div className="text-red-600 dark:text-red-400 mb-0.5 md:mb-1">
+              <svg className="h-3 w-3 md:h-4 md:w-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
             </div>
-            <p className="text-[10px] text-gray-500 dark:text-gray-400 uppercase font-semibold">Only</p>
-            <p className="text-sm font-bold text-gray-900 dark:text-white">{room.settings.onlyCustomWords ? 'Yes' : 'No'}</p>
+            <p className="text-[8px] md:text-[10px] text-gray-500 dark:text-gray-400 uppercase font-semibold">Only</p>
+            <p className="text-xs md:text-sm font-bold text-gray-900 dark:text-white">{room.settings.onlyCustomWords ? 'Yes' : 'No'}</p>
             
             {hoveredSetting === 'onlyCustomWords' && (
-              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 bg-gray-900 text-white text-[10px] rounded whitespace-nowrap z-10">
+              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-1 md:mb-2 px-1.5 py-0.5 md:px-2 md:py-1 bg-gray-900 text-white text-[8px] md:text-[10px] rounded whitespace-nowrap z-10">
                 {settingsInfo.onlyCustomWords}
                 <div className="absolute top-full left-1/2 transform -translate-x-1/2 -mt-1">
                   <div className="border-4 border-transparent border-t-gray-900"></div>
@@ -646,31 +645,31 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
         </div>
 
       {/* Players Section - Redesigned to match reference */}
-      <div className="flex-1 overflow-auto px-4 py-4 pb-32">
+      <div className="flex-1 overflow-auto px-2 py-2 md:px-4 md:py-4 pb-32">
         <div className="max-w-6xl mx-auto">
-          <div className="bg-white/50 dark:bg-black/50 backdrop-blur-md rounded-lg p-4 border border-gray-200 dark:border-gray-800">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-orange-600 dark:text-orange-400" />
-              <h2 className="text-base font-bold text-gray-900 dark:text-white">
+          <div className="bg-white/50 dark:bg-black/50 backdrop-blur-md rounded-lg p-2 md:p-4 border border-gray-200 dark:border-gray-800">
+          <div className="flex items-center justify-between mb-2 md:mb-3">
+            <div className="flex items-center gap-1.5 md:gap-2">
+              <Users className="h-3.5 w-3.5 md:h-4 md:w-4 text-orange-600 dark:text-orange-400" />
+              <h2 className="text-sm md:text-base font-bold text-gray-900 dark:text-white">
                 Players
               </h2>
-              <span className="text-xs text-gray-600 dark:text-gray-400">
+              <span className="text-[10px] md:text-xs text-gray-600 dark:text-gray-400">
                 {room.players.length}/{room.settings.players}
               </span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 md:gap-2">
               <GlobalSpeakerControl />
-              <div className="px-2 py-1 bg-green-100 dark:bg-green-900/30 rounded-full">
-                <span className="text-xs font-semibold text-green-700 dark:text-green-300 flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse"></span>
+              <div className="px-1.5 py-0.5 md:px-2 md:py-1 bg-green-100 dark:bg-green-900/30 rounded-full">
+                <span className="text-[10px] md:text-xs font-semibold text-green-700 dark:text-green-300 flex items-center gap-0.5 md:gap-1">
+                  <span className="w-1 h-1 md:w-1.5 md:h-1.5 bg-green-500 rounded-full animate-pulse"></span>
                   Open
                 </span>
               </div>
             </div>
             </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-3 gap-2 md:gap-3">
               {room.players.map((player) => {
                 const isPlayerHost = player.playerId === room.creator;
               const avatarId = player.appearance?.[0] || player.avatarId || getAvatarForPlayer(player.playerId);
@@ -680,14 +679,14 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
                 return (
                   <div
                     key={player.playerId}
-                  className="flex flex-col items-center gap-1.5"
+                  className="flex flex-col items-center gap-1 md:gap-1.5"
                   >
                   {/* Avatar with ring and HOST badge */}
                       <div className="relative">
                     {/* HOST pill in top-right corner */}
                     {isPlayerHost && (
-                      <div className="absolute -bottom-2 -left-6 z-10 px-1.5 py-0.5 bg-yellow-400 dark:bg-yellow-500 rounded-full shadow-md border border-yellow-600 dark:border-yellow-700">
-                        <span className="text-[8px] font-bold text-yellow-900 dark:text-yellow-950 uppercase tracking-tight">
+                      <div className="absolute -bottom-1.5 -left-5 md:-bottom-2 md:-left-6 z-10 px-1 py-0.5 md:px-1.5 md:py-0.5 bg-yellow-400 dark:bg-yellow-500 rounded-full shadow-md border border-yellow-600 dark:border-yellow-700">
+                        <span className="text-[7px] md:text-[8px] font-bold text-yellow-900 dark:text-yellow-950 uppercase tracking-tight">
                           HOST
                         </span>
                       </div>
@@ -698,7 +697,7 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
                       getPlayerRingColor(player.playerId),
                       isDisconnected && "opacity-60 grayscale"
                     )}>
-                      <Avatar className="h-16 w-16">
+                      <Avatar className="h-10 w-10 md:h-14 md:w-14 lg:h-16 lg:w-16">
                         <img 
                           src={avatarUrl} 
                           alt={player.name}
@@ -710,16 +709,16 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
                     
                     {isDisconnected && (
                       <div className="absolute inset-0 flex items-center justify-center">
-                        <div className="w-4 h-4 border-2 border-orange-500 border-t-transparent rounded-full animate-spin"></div>
+                        <div className="w-3 h-3 md:w-4 md:h-4 border-2 border-orange-500 border-t-transparent rounded-full animate-spin"></div>
                           </div>
                         )}
                       </div>
 
                   {/* Name */}
-                    <p className="text-xs font-semibold text-gray-900 dark:text-white truncate max-w-[80px]">
+                    <p className="text-[10px] md:text-xs font-semibold text-gray-900 dark:text-white truncate max-w-[60px] md:max-w-[80px]">
                       {player.name}
                           {player.playerId === socketId && (
-                        <span className="ml-0.5 text-[9px] text-blue-600 dark:text-blue-400">
+                        <span className="ml-0.5 text-[8px] md:text-[9px] text-blue-600 dark:text-blue-400">
                           (You)
                             </span>
                           )}
@@ -734,7 +733,7 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
 
                   {/* Status */}
                   <div className={cn(
-                    "px-3 py-0.5 rounded-full font-semibold text-[10px] tracking-wide",
+                    "px-2 py-0.5 md:px-3 md:py-0.5 rounded-full font-semibold text-[9px] md:text-[10px] tracking-wide",
                     getPlayerStatusColor(player.playerId)
                   )}>
                     {getPlayerStatus(player.playerId)}
@@ -745,16 +744,16 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
 
             {/* Invite Button */}
             {room.players.length < room.settings.players && (
-              <div className="flex flex-col items-center gap-1.5">
+              <div className="flex flex-col items-center gap-1 md:gap-1.5">
                 <button
                   onClick={handleCopyUrl}
-                  className="w-16 h-16 rounded-full border-2 border-dashed border-gray-300 dark:border-gray-600 hover:border-blue-500 dark:hover:border-blue-500 transition-all flex items-center justify-center group"
+                  className="w-10 h-10 md:w-14 md:h-14 lg:w-16 lg:h-16 rounded-full border-2 border-dashed border-gray-300 dark:border-gray-600 hover:border-blue-500 dark:hover:border-blue-500 transition-all flex items-center justify-center group"
                 >
-                  <svg className="h-6 w-6 text-gray-400 group-hover:text-blue-500 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <svg className="h-4 w-4 md:h-6 md:w-6 text-gray-400 group-hover:text-blue-500 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
                   </svg>
                 </button>
-                <p className="text-xs font-semibold text-gray-500 dark:text-gray-400">
+                <p className="text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
                   INVITE
                 </p>
             </div>
@@ -765,7 +764,7 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
                   </div>
 
       {/* Bottom Action Bar - Fixed */}
-      <div className="fixed bottom-0 left-0 right-0 px-4 py-3 bg-white/95 dark:bg-black/95 backdrop-blur-md border-t border-gray-200 dark:border-gray-800 z-30">
+      <div className="fixed bottom-0 left-0 right-0 px-2 py-2 md:px-4 md:py-3 bg-white/95 dark:bg-black/95 backdrop-blur-md border-t border-gray-200 dark:border-gray-800 z-30">
         <div className="max-w-3xl mx-auto">
           {isGameStarted ? (
             <button
@@ -773,9 +772,9 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
               className="brutalist-button brutalist-button-primary w-full max-w-md mx-auto"
             >
               <span className="brutalist-icon">
-                <Play className="h-5 w-5" />
+                <Play className="h-4 w-4 md:h-5 md:w-5" />
               </span>
-              <span className="brutalist-button-text">Join Game</span>
+              <span className="brutalist-button-text text-xs md:text-sm">Join Game</span>
             </button>
           ) : isHost ? (
             <div className="w-full max-w-md mx-auto">
@@ -788,36 +787,37 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
                 )}
               >
                 {room.players.length < 2 ? (
-                  <span className="brutalist-button-text">Invite at least one more player to start the game</span>
+                  <span className="brutalist-button-text text-[10px] md:text-sm">Invite at least one more player to start the game</span>
                 ) : (
                   <>
                     <span className="brutalist-icon">
-                      <Play className="h-5 w-5" />
+                      <Play className="h-4 w-4 md:h-5 md:w-5" />
                     </span>
-                    <span className="brutalist-button-text">START GAME</span>
+                    <span className="brutalist-button-text text-xs md:text-sm">START GAME</span>
                   </>
                 )}
               </button>
               {room.players.length < 2 && (
-                <p className="mt-2 text-xs text-center text-gray-600 dark:text-gray-400">
+                <p className="mt-2 md:mt-3 text-[10px] md:text-xs text-center text-gray-600 dark:text-gray-400">
                   {room.players.length === 1 ? "You need at least 1 more player" : `You need ${2 - room.players.length} more player${2 - room.players.length > 1 ? 's' : ''}`}
                 </p>
               )}
             </div>
           ) : (
-            <div className="w-full max-w-md mx-auto h-14 flex items-center justify-center bg-amber-50 dark:bg-amber-900/20 border-2 border-amber-300 dark:border-amber-700 rounded">
-              <span className="text-sm font-semibold text-amber-700 dark:text-amber-400">
+            <div className="w-full max-w-md mx-auto h-12 md:h-14 flex items-center justify-center bg-amber-50 dark:bg-amber-900/20 border-2 border-amber-300 dark:border-amber-700 rounded">
+              <span className="text-xs md:text-sm font-semibold text-amber-700 dark:text-amber-400">
                 Waiting for host to start...
               </span>
             </div>
           )}
-
+          <div className="mx-auto mt-3 md:mt-2 md:text-xs md:py-2 w-full max-w-md">
           <button
               onClick={handleLeaveRoom}
-            className="mt-2 w-full text-center text-xs text-gray-600 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 font-medium transition-colors py-2"
+            className="w-full text-center text-[10px] text-white bg-red-500 hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700 font-medium transition-colors py-1.5 rounded-md"
             >
               Leave Room
           </button>
+          </div>
         </div>
       </div>
 

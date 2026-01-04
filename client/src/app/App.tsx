@@ -21,8 +21,8 @@ const Home: React.FC = () => {
   return (
     <ErrorBoundary>
       <div className="h-full w-screen flex flex-col bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-blue-500/10 dark:from-purple-900/20 dark:via-pink-900/20 dark:to-blue-900/20 overflow-hidden">
-        {/* Only show header when NOT in game and NOT in lobby */}
-        {!room && (
+        {/* Show header when NOT in game (includes lobby and join form) */}
+        {!shouldShowGame && (
           <header className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-lg border-b border-border">
             <div className="container mx-auto px-4 py-2 flex items-center justify-between">
               <div className="flex items-center gap-4">
