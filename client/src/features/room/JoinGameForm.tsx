@@ -337,7 +337,7 @@ export default function JoinGameForm() {
   };
 
   return (
-    <div className="flex flex-col max-h-full min-h-fit m-auto items-center justify-center w-full fade-in animate-in duration-500 overflow-y-auto overflow-x-hidden scrollbar-hide">
+    <div className="flex px-4 flex-col max-h-full min-h-fit m-auto items-center justify-center w-full fade-in animate-in duration-500 overflow-y-auto overflow-x-hidden scrollbar-hide">
       <div className="w-full max-w-md h-full lg:max-w-2xl">
         {/* Main Card */}
         <div className="relative bg-white/90 dark:bg-black/90 backdrop-blur-sm rounded-2xl md:rounded-3xl overflow-hidden border border-gray-200 dark:border-gray-800">

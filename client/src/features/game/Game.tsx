@@ -69,19 +69,7 @@ const Game = ({ room }: { room: Room }) => {
       ) : (
         // Desktop Layout - 3 Column Design
         <div className="flex flex-col h-full bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-blue-500/10 dark:from-purple-900/20 dark:via-pink-900/20 dark:to-blue-900/20">
-          {/* Header with Logo, Timer, and Controls */}
-          <div className="flex items-center justify-between px-6 py-3 bg-background/80 backdrop-blur-lg border-b border-border shrink-0">
-            {/* Logo on Left */}
-            <Logo />
-            
-            {/* Everything else on Right */}
-            <div className="flex items-center gap-4">
-              <GlobalSpeakerControl />
-              <ConnectionStatus />
-              <GameHeader />
-              <ThemeToggle />
-            </div>
-          </div>
+          {/* Header is now managed by App.tsx */}
 
           {/* Main Content: 3 Column Layout */}
           <div className="flex flex-1 gap-4 p-6 overflow-hidden">

@@ -18,17 +18,17 @@ interface PlayerVoiceControlsProps {
  * - Shows speaker control ONLY for players with mic ON
  * - Always visible (players are auto-joined to voice chat)
  */
-const PlayerVoiceControls: React.FC<PlayerVoiceControlsProps> = ({ 
-  playerId, 
+const PlayerVoiceControls: React.FC<PlayerVoiceControlsProps> = ({
+  playerId,
   isMe = false,
   className,
   size = 'md',
   showStatus = false
 }) => {
-  const { 
+  const {
     isMicEnabled,
     isInVoiceChat,
-    toggleMicrophone, 
+    toggleMicrophone,
     activeVoiceUsers,
     micEnabledUsers,
     isPlayerMuted,
@@ -41,19 +41,19 @@ const PlayerVoiceControls: React.FC<PlayerVoiceControlsProps> = ({
 
   // Check if this player is in voice chat
   const isInVoice = activeVoiceUsers.has(playerId) || (isMe && isInVoiceChat)
-  
+
   // Check if this player has their mic enabled (speaking)
   const hasMicOn = isMe ? isMicEnabled : micEnabledUsers.has(playerId)
-  
+
   // Check if I've muted this player locally
   const isMuted = isPlayerMuted(playerId)
-  
+
   // Loading and error states (only for me)
   const isLoading = isMe && micPermission === 'checking'
   const hasError = isMe && lastError !== null && micPermission === 'denied'
 
   const iconSize = size === 'xs' ? 'w-3 h-3' : size === 'sm' ? 'w-3.5 h-3.5' : 'w-4 h-4'
-  const buttonSize = size === 'xs' ? 'w-5 h-5' : size === 'sm' ? 'w-6 h-6' : 'w-8 h-8'
+  const buttonSize = size === 'xs' ? 'w-5 h-5' : size === 'sm' ? 'w-6 h-6' : 'w-7 h-7'
 
   const handleMicToggle = async (e: React.MouseEvent) => {
     e.stopPropagation()
@@ -98,12 +98,13 @@ const PlayerVoiceControls: React.FC<PlayerVoiceControlsProps> = ({
   }
 
   // Don't show anything if player is not in voice chat at all
-  if (!isInVoice) {
+  // EXCEPTION: Always show for "me" so I can join/enable mic
+  if (!isInVoice && !isMe) {
     return null
   }
 
   return (
-    <div className={cn("flex items-center gap-1", className)}>
+    <div className={cn("flex items-center gap-2", className)}>
       {/* Microphone Status/Control */}
       {isMe ? (
         // For me: Interactive button to toggle mic
@@ -137,7 +138,7 @@ const PlayerVoiceControls: React.FC<PlayerVoiceControlsProps> = ({
           className={cn(
             "flex items-center justify-center rounded-full",
             buttonSize,
-            hasMicOn 
+            hasMicOn
               ? "bg-green-500/20 text-green-600 dark:text-green-400"
               : "bg-gray-400/20 text-gray-600 dark:text-gray-400"
           )}
@@ -156,8 +157,8 @@ const PlayerVoiceControls: React.FC<PlayerVoiceControlsProps> = ({
         <span className={cn(
           "text-xs",
           hasError ? "text-red-600 dark:text-red-400" :
-          hasMicOn ? "text-green-600 dark:text-green-400" :
-          "text-gray-600 dark:text-gray-400"
+            hasMicOn ? "text-green-600 dark:text-green-400" :
+              "text-gray-600 dark:text-gray-400"
         )}>
           {hasError ? "Error" : hasMicOn ? "On" : "Off"}
         </span>
