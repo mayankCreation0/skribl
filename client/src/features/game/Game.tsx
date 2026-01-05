@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import PlayerScores from "../player/PlayerScores";
 import GameCanvas from "./GameCanvas";
 import Chat, { ChatMessages, ChatInput } from "../chat/Chat";
@@ -24,13 +25,24 @@ const Game = ({ room }: { room: Room }) => {
     storageKey: 'skribl-canvas-height',
   });
 
+  // Store initial viewport height to prevent resize when keyboard opens
+  const [initialHeight, setInitialHeight] = useState(window.innerHeight);
+
+  useEffect(() => {
+    // Capture the initial height once on mount
+    setInitialHeight(window.innerHeight);
+  }, []);
+
   return (
     <MessagesContext>
       <AudioManager />
 
       {isMobile ? (
-        // Mobile Layout - Fixed positioning to prevent scrolling on keyboard open
-        <div className="fixed inset-0 flex flex-col bg-gradient-to-br from-background via-background to-primary/5">
+        // Mobile Layout - Fixed height to prevent resize when keyboard opens
+        <div 
+          className="fixed top-0 left-0 right-0 flex flex-col bg-gradient-to-br from-background via-background to-primary/5"
+          style={{ height: `${initialHeight}px` }}
+        >
           <GameHeader />
 
           <div
