@@ -219,6 +219,21 @@ export const RoomProvider: React.FC<RoomProviderProps> = ({ children }) => {
     );
   }
 
+  function playerGuessed(guessedPlayer: Player) {
+    // Update the player's guessed status in the room
+    setRoom((prevRoom) => {
+      const updatedPlayers = prevRoom.players.map((p) =>
+        p.playerId === guessedPlayer.playerId
+          ? { ...p, guessed: true, guessedAt: guessedPlayer.guessedAt }
+          : p
+      );
+      return {
+        ...prevRoom,
+        players: updatedPlayers,
+      };
+    });
+  }
+
   useEffect(() => {
     socket.on(GameEvent.JOINED_ROOM, joinedRoom);
     socket.on(GameEvent.WORD_CHOSEN, wordChosen);
@@ -231,6 +246,7 @@ export const RoomProvider: React.FC<RoomProviderProps> = ({ children }) => {
     socket.on(GameEvent.GUESS_WORD_CHOSEN, wordChosen);
     socket.on(GameEvent.CHOOSING_WORD, choosingWord);
     socket.on(GameEvent.GAME_STATE, updateGameState);
+    socket.on(GameEvent.GUESSED, playerGuessed);
 
     return () => {
       socket.off(GameEvent.JOINED_ROOM, joinedRoom);
@@ -244,6 +260,7 @@ export const RoomProvider: React.FC<RoomProviderProps> = ({ children }) => {
       socket.off(GameEvent.CHOOSE_WORD, choseWord);
       socket.off(GameEvent.CHOOSING_WORD, choosingWord);
       socket.off(GameEvent.GAME_STATE, updateGameState);
+      socket.off(GameEvent.GUESSED, playerGuessed);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

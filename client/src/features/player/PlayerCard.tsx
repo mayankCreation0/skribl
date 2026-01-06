@@ -98,6 +98,7 @@ export default function PlayerCard({
   // const isHighestScorer = index === 0 && players.length > 0;
   // console.log(isHighestScorer)
   const isCurrentDrawer = player.playerId === currentPlayer?.playerId;
+  const hasGuessedCorrectly = player.guessed === true;
 
   const handleVoteKick = () => {
     socket.emit(GameEvent.VOTE_KICK, player.playerId);
@@ -122,14 +123,19 @@ export default function PlayerCard({
       <>
         <motion.div
           ref={mobileRef}
-          className="flex items-center gap-2 px-2 py-2 rounded-md bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 no-translate-x"
+          className={clsx(
+            "relative flex items-center gap-2 px-2 py-2 rounded-md border no-translate-x",
+            hasGuessedCorrectly
+              ? "bg-green-500/20 dark:bg-green-500/30 border-green-500 dark:border-green-400"
+              : "bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700"
+          )}
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
         >
-          {/* Rank */}
+          {/* Rank - Top Left Corner */}
           <div
             className={clsx(
-              "w-6 h-6 rounded-full text-[10px] font-bold flex items-center justify-center ",
+              "absolute top-1 left-1 w-4 h-4 rounded-full text-[8px] font-bold flex items-center justify-center z-10",
               getRankClass(index)
             )}
           >
@@ -163,11 +169,12 @@ export default function PlayerCard({
           </p>
           </div>
 
-          {/* Voice */}
+          {/* Voice - Vertical */}
           <PlayerVoiceControls
             playerId={player.playerId}
             isMe={isPlayerSelf}
             size="sm"
+            vertical={true}
           />
 
           {isMuted && (
@@ -222,18 +229,20 @@ export default function PlayerCard({
     <>
       <motion.div
         className={clsx(
-          "flex items-center gap-3 px-3 py-2 rounded-lg border transition-all",
-          isCurrentDrawer
+          "relative flex items-center gap-3 px-3 py-2 rounded-lg border transition-all",
+          hasGuessedCorrectly
+            ? "bg-green-500/20 dark:bg-green-500/30 border-green-500 dark:border-green-400"
+            : isCurrentDrawer
             ? "bg-blue-50 dark:bg-blue-900/30 border-blue-400"
             : "bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700"
         )}
         initial={{ opacity: 0, x: -10 }}
         animate={{ opacity: 1, x: 0 }}
       >
-        {/* Rank */}
+        {/* Rank - Top Left Corner */}
         <div
           className={clsx(
-            "w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0",
+            "absolute top-1 left-1 w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-bold z-10",
             getRankClass(index)
           )}
         >
@@ -265,24 +274,25 @@ export default function PlayerCard({
           </p>
         </div>
 
-        {/* Voice + Mute */}
-        <div className="flex items-center gap-1 shrink-0">
-          <PlayerVoiceControls
-            playerId={player.playerId}
-            isMe={isPlayerSelf}
-            size="md"
-          />
-          {isMuted && (
-            <VolumeXIcon className="w-4 h-4 text-gray-500" />
-          )}
-        </div>
-
         {/* Score */}
         <div className="text-right shrink-0">
           <p className="text-sm font-bold text-gray-900 dark:text-white">
             {player.score}
           </p>
           <p className="text-[10px] text-gray-500">pts</p>
+        </div>
+
+        {/* Voice + Mute - Vertical */}
+        <div className="flex flex-col items-center gap-1 shrink-0 w-6">
+          <PlayerVoiceControls
+            playerId={player.playerId}
+            isMe={isPlayerSelf}
+            size="sm"
+            vertical={true}
+          />
+          {isMuted && (
+            <VolumeXIcon className="w-3 h-3 text-gray-500" />
+          )}
         </div>
       </motion.div>
 

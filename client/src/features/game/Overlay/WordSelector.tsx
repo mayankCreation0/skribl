@@ -88,8 +88,10 @@ export default function WordSelector({ words, time }: { words: string[]; time: n
               variant={selectedWord === word ? 'default' : 'outline'}
               disabled={isSubmitting}
               onClick={() => handleWordSelect(word)}
-              className={`h-10 md:h-12 px-4 md:px-6 text-xs md:text-base font-bold bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white border-2 border-gray-300 dark:border-gray-600 ${
-                selectedWord === word ? 'ring-2 ring-purple-400 dark:ring-purple-600' : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white hover:bg-gray-50 dark:hover:bg-gray-700'
+              className={`h-10 md:h-12 px-4 md:px-6 text-xs md:text-base font-bold border-2 ${
+                selectedWord === word 
+                  ? 'bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white border-purple-400 dark:border-purple-600 ring-2 ring-purple-400 dark:ring-purple-600' 
+                  : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white border-gray-300 dark:border-gray-600 hover:bg-purple-50 dark:hover:bg-purple-900/30 hover:border-purple-400 dark:hover:border-purple-500 hover:text-purple-700 dark:hover:text-purple-300'
               }`}
             >
               <span className="capitalize">{word}</span>

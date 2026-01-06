@@ -296,11 +296,13 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
                   Edit
                 </button>
               )}
-              {settingsExpanded ? (
-                <ChevronUp className="h-4 w-4 md:h-5 md:w-5 text-gray-500 dark:text-gray-400" />
-              ) : (
-                <ChevronDown className="h-4 w-4 md:h-5 md:w-5 text-gray-500 dark:text-gray-400" />
-              )}
+              <div className="px-2 py-1 md:px-4 md:py-2 bg-white dark:bg-gray-800 rounded-lg border border-blue-200 dark:border-blue-800 flex items-center justify-center">
+                {settingsExpanded ? (
+                  <ChevronUp className="h-4 w-4 md:h-5 md:w-5 text-blue-600 dark:text-blue-400" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 md:h-5 md:w-5 text-blue-600 dark:text-blue-400" />
+                )}
+              </div>
             </div>
           </div>
 
@@ -509,7 +511,7 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
       </div>
 
       {/* Players Section - Redesigned to match reference */}
-      <div className="flex-1 overflow-auto px-2 py-2 md:px-4 md:py-4 pb-32">
+      <div className="flex-1 overflow-auto px-2 py-2 md:px-4 md:py-4 pb-48">
         <div className="max-w-6xl mx-auto">
           <div className="bg-white/50 dark:bg-black/50 backdrop-blur-md rounded-lg p-2 md:p-4 border border-gray-200 dark:border-gray-800">
             <div className="flex items-center justify-between mb-2 md:mb-3">
