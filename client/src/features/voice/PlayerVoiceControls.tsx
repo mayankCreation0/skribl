@@ -9,6 +9,7 @@ interface PlayerVoiceControlsProps {
   className?: string
   size?: 'xs' | 'sm' | 'md'
   showStatus?: boolean
+  vertical?: boolean
 }
 
 /**
@@ -23,7 +24,8 @@ const PlayerVoiceControls: React.FC<PlayerVoiceControlsProps> = ({
   isMe = false,
   className,
   size = 'md',
-  showStatus = false
+  showStatus = false,
+  vertical = false
 }) => {
   const {
     isMicEnabled,
@@ -52,8 +54,8 @@ const PlayerVoiceControls: React.FC<PlayerVoiceControlsProps> = ({
   const isLoading = isMe && micPermission === 'checking'
   const hasError = isMe && lastError !== null && micPermission === 'denied'
 
-  const iconSize = size === 'xs' ? 'w-3 h-3' : size === 'sm' ? 'w-3.5 h-3.5' : 'w-4 h-4'
-  const buttonSize = size === 'xs' ? 'w-5 h-5' : size === 'sm' ? 'w-6 h-6' : 'w-7 h-7'
+  const iconSize = size === 'xs' ? 'w-2.5 h-2.5' : size === 'sm' ? 'w-3 h-3' : 'w-3.5 h-3.5'
+  const buttonSize = size === 'xs' ? 'w-4 h-4' : size === 'sm' ? 'w-5 h-5' : 'w-6 h-6'
 
   const handleMicToggle = async (e: React.MouseEvent) => {
     e.stopPropagation()
@@ -104,7 +106,7 @@ const PlayerVoiceControls: React.FC<PlayerVoiceControlsProps> = ({
   }
 
   return (
-    <div className={cn("flex items-center gap-2", className)}>
+    <div className={cn(vertical ? "flex flex-col items-center gap-1" : "flex items-center gap-2", className)}>
       {/* Microphone Status/Control */}
       {isMe ? (
         // For me: Interactive button to toggle mic

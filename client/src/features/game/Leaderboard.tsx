@@ -112,15 +112,15 @@ export default function Leaderboard() {
 
   const getPodiumHeight = (position: number) => {
     switch (position) {
-      case 0: return "h-48"; // 1st place - tallest
-      case 1: return "h-36"; // 2nd place
-      case 2: return "h-28"; // 3rd place
-      default: return "h-28";
+      case 0: return "h-40"; // 1st place - tallest
+      case 1: return "h-32"; // 2nd place
+      case 2: return "h-24"; // 3rd place
+      default: return "h-24";
     }
   };
 
   return (
-    <div className="h-screen flex flex-col bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-blue-500/10 dark:from-purple-900/20 dark:via-pink-900/20 dark:to-blue-900/20 overflow-hidden relative">
+    <div className="h-full flex flex-col bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-blue-500/10 dark:from-purple-900/20 dark:via-pink-900/20 dark:to-blue-900/20 overflow-hidden relative">
       {/* Confetti Animation Overlay */}
       <div className="fixed inset-0 pointer-events-none z-50 overflow-hidden">
         <Lottie
@@ -133,14 +133,14 @@ export default function Leaderboard() {
 
       {/* Navbar - Fixed */}
       <header className="flex-shrink-0 bg-background/80 backdrop-blur-lg border-b border-border relative z-10">
-        <div className="container mx-auto px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <h1 className="text-2xl md:text-3xl font-bold bg-gradient-to-r from-purple-600 via-pink-600 to-blue-600 bg-clip-text text-transparent font-heading">
+        <div className="container mx-auto px-2 md:px-4 py-1.5 md:py-3 flex items-center justify-between">
+          <div className="flex items-center gap-2 md:gap-4">
+            <h1 className="text-lg md:text-3xl font-bold bg-gradient-to-r from-purple-600 via-pink-600 to-blue-600 bg-clip-text text-transparent font-heading">
               🎨 Skribl
             </h1>
             <ConnectionStatus />
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 md:gap-3">
             <GlobalSpeakerControl />
             <ThemeToggle />
           </div>
@@ -148,18 +148,18 @@ export default function Leaderboard() {
       </header>
 
       {/* Main Content - Scrollable */}
-      <main className="flex-1 overflow-y-auto relative z-10">
-        <div className="container mx-auto max-w-4xl px-4 py-8">
+      <main className="flex-1 relative z-10 h-full flex flex-col overflow-y-auto">
+        <div className="container mx-auto max-w-4xl px-2 md:px-4 py-1 md:py-2 h-full flex flex-col">
           <motion.div
             initial={{ y: 20, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             transition={{ duration: 0.5 }}
-            className="space-y-6"
+            className="space-y-2 md:space-y-4 h-full flex flex-col"
           >
             {/* Title Section with Lottie Trophy Animation */}
-            <div className="text-center mb-8">
-              <div className="flex items-center justify-center mb-2">
-                <div className="w-16 h-16 md:w-20 md:h-20">
+            <div className="text-center mb-1 md:mb-2">
+              <div className="flex items-center justify-center md:mb-1">
+                <div className="w-10 h-10 md:w-18 md:h-18">
                   <Lottie
                     animationData={trophyAnimation}
                     loop={true}
@@ -167,19 +167,19 @@ export default function Leaderboard() {
                     style={{ width: '100%', height: '100%' }}
                   />
                 </div>
-                <h2 className="text-3xl md:text-4xl font-bold text-gray-900 dark:text-white">
+                <h2 className="text-lg md:text-4xl font-bold text-gray-900 dark:text-white">
                   Leaderboard
                 </h2>
               </div>
-              <p className="text-gray-600 dark:text-gray-400">
+              <p className="text-xs md:text-base text-gray-600 dark:text-gray-400">
                 Round {settings.rounds} of {settings.rounds} Complete!
               </p>
             </div>
 
             {/* Podium - Top 3 */}
-            <div className="bg-white/50 dark:bg-black/50 backdrop-blur-xl rounded-2xl border border-gray-200 dark:border-gray-700 p-6 shadow-lg">
-              {/* Desktop Podium View */}
-              <div className="hidden md:flex items-end justify-center gap-3 md:gap-6 mb-6">
+            <div className="bg-white/50 dark:bg-black/50 backdrop-blur-xl rounded-2xl border border-gray-200 dark:border-gray-700 p-2 md:p-4 shadow-lg">
+              {/* Podium View - Mobile and Desktop */}
+              <div className="flex items-end justify-center gap-1.5 md:gap-6 pt-3">
               {/* 2nd Place */}
               {topThree[1] && (
                 <motion.div
@@ -188,39 +188,39 @@ export default function Leaderboard() {
                   transition={{ delay: 0.3 }}
                   className="flex flex-col items-center"
                 >
-                  <div className="relative mb-2">
-                    <div className="w-16 h-16 md:w-20 md:h-20 rounded-full ring-4 ring-gray-400 overflow-hidden">
+                  <div className="relative mb-1 md:mb-2">
+                    <div className="w-9 h-9 md:w-18 md:h-18 rounded-full ring-2 md:ring-4 ring-gray-400 overflow-hidden">
                       <img
                         src={getAvatarUrl(topThree[1].appearance?.[0] || topThree[1].avatarId || 0)}
                         alt={topThree[1].name}
                         className="w-full h-full object-cover"
                       />
                     </div>
-                    <div className={`absolute -bottom-1 -right-1 ${getRankBadgeColor(1)} rounded-full w-7 h-7 flex items-center justify-center font-bold text-xs shadow-md`}>
+                    <div className={`absolute -bottom-0.5 -right-0.5 md:-bottom-1 md:-right-1 ${getRankBadgeColor(1)} rounded-full w-4 h-4 md:w-6 md:h-6 flex items-center justify-center font-bold text-[8px] md:text-xs shadow-md`}>
                       #2
                     </div>
                   </div>
-                  <p className="text-xs md:text-sm font-bold text-gray-900 dark:text-white truncate max-w-[70px] md:max-w-[100px] mb-1">
+                  <p className="text-[9px] md:text-sm font-bold text-gray-900 dark:text-white truncate max-w-[45px] md:max-w-[90px] mb-0.5 md:mb-1">
                     {topThree[1].name}
                   </p>
                   {disconnectedPlayers.has(topThree[1].playerId) && (
-                    <span className="text-xs text-orange-600 dark:text-orange-400 font-medium animate-pulse mb-1">
+                    <span className="text-[8px] md:text-xs text-orange-600 dark:text-orange-400 font-medium animate-pulse mb-0.5 md:mb-1">
                       Reconnecting...
                     </span>
                   )}
                   {/* Voice Controls */}
-                  <div className="mb-1">
+                  <div className="mb-0.5 md:mb-1">
                     <PlayerVoiceControls 
                       playerId={topThree[1].playerId} 
                       isMe={topThree[1].playerId === socket.id}
                       size="xs"
                     />
                   </div>
-                  <p className="text-sm md:text-base font-bold text-gray-700 dark:text-gray-300 mb-2">
+                  <p className="text-[10px] md:text-base font-bold text-gray-700 dark:text-gray-300 mb-1 md:mb-2">
                     {topThree[1].score}
                   </p>
-                  <div className={`w-20 md:w-28 ${getPodiumHeight(1)} ${getPodiumColor(1)} rounded-t-xl shadow-lg flex items-center justify-center`}>
-                    <span className="text-3xl md:text-4xl font-bold text-white drop-shadow">2</span>
+                  <div className={`w-11 md:w-24 h-16 md:h-24 ${getPodiumColor(1)} rounded-t-lg md:rounded-t-xl shadow-lg flex items-center justify-center`}>
+                    <span className="text-lg md:text-3xl font-bold text-white drop-shadow">2</span>
                   </div>
                 </motion.div>
               )}
@@ -233,42 +233,42 @@ export default function Leaderboard() {
                   transition={{ delay: 0.2 }}
                   className="flex flex-col items-center relative"
                 >
-                  <div className="absolute -top-8 z-10">
-                    <Crown className="h-8 w-8 md:h-10 md:w-10 text-yellow-400 drop-shadow-lg" fill="currentColor" />
+                  <div className="absolute -top-3 md:-top-6 z-10">
+                    <Crown className="h-4 w-4 md:h-8 md:w-8 text-yellow-400 drop-shadow-lg" fill="currentColor" />
                   </div>
-                  <div className="relative mb-2">
-                    <div className="w-20 h-20 md:w-28 md:h-28 rounded-full ring-4 ring-yellow-400 overflow-hidden">
+                  <div className="relative mb-1 md:mb-2">
+                    <div className="w-11 h-11 md:w-24 md:h-24 rounded-full ring-2 md:ring-4 ring-yellow-400 overflow-hidden">
                       <img
                         src={getAvatarUrl(topThree[0].appearance?.[0] || topThree[0].avatarId || 0)}
                         alt={topThree[0].name}
                         className="w-full h-full object-cover"
                       />
                     </div>
-                    <div className={`absolute -bottom-1 -right-1 ${getRankBadgeColor(0)} rounded-full w-8 h-8 flex items-center justify-center font-bold text-sm shadow-md`}>
+                    <div className={`absolute -bottom-0.5 -right-0.5 md:-bottom-1 md:-right-1 ${getRankBadgeColor(0)} rounded-full w-5 h-5 md:w-7 md:h-7 flex items-center justify-center font-bold text-[9px] md:text-sm shadow-md`}>
                       #1
                     </div>
                   </div>
-                  <p className="text-sm md:text-base font-bold text-gray-900 dark:text-white truncate max-w-[80px] md:max-w-[120px] mb-1">
+                  <p className="text-[10px] md:text-base font-bold text-gray-900 dark:text-white truncate max-w-[50px] md:max-w-[110px] mb-0.5 md:mb-1">
                     {topThree[0].name}
                   </p>
                   {disconnectedPlayers.has(topThree[0].playerId) && (
-                    <span className="text-xs text-orange-600 dark:text-orange-400 font-medium animate-pulse mb-1">
+                    <span className="text-[8px] md:text-xs text-orange-600 dark:text-orange-400 font-medium animate-pulse mb-0.5 md:mb-1">
                       Reconnecting...
                     </span>
                   )}
                   {/* Voice Controls */}
-                  <div className="mb-1">
+                  <div className="mb-0.5 md:mb-1">
                     <PlayerVoiceControls 
                       playerId={topThree[0].playerId} 
                       isMe={topThree[0].playerId === socket.id}
                       size="xs"
                     />
                   </div>
-                  <p className="text-lg md:text-xl font-bold text-yellow-600 dark:text-yellow-400 mb-2">
+                  <p className="text-xs md:text-xl font-bold text-yellow-600 dark:text-yellow-400 mb-1 md:mb-2">
                     {topThree[0].score}
                   </p>
-                  <div className={`w-24 md:w-32 ${getPodiumHeight(0)} ${getPodiumColor(0)} rounded-t-xl shadow-xl flex items-center justify-center`}>
-                    <span className="text-4xl md:text-5xl font-bold text-white drop-shadow">1</span>
+                  <div className={`w-12 md:w-28 h-20 md:h-28 ${getPodiumColor(0)} rounded-t-lg md:rounded-t-xl shadow-xl flex items-center justify-center`}>
+                    <span className="text-xl md:text-4xl font-bold text-white drop-shadow">1</span>
                   </div>
                 </motion.div>
               )}
@@ -281,46 +281,46 @@ export default function Leaderboard() {
                   transition={{ delay: 0.4 }}
                   className="flex flex-col items-center"
                 >
-                  <div className="relative mb-2">
-                    <div className="w-16 h-16 md:w-20 md:h-20 rounded-full ring-4 ring-orange-500 overflow-hidden">
+                  <div className="relative mb-1 md:mb-2">
+                    <div className="w-9 h-9 md:w-18 md:h-18 rounded-full ring-2 md:ring-4 ring-orange-500 overflow-hidden">
                       <img
                         src={getAvatarUrl(topThree[2].appearance?.[0] || topThree[2].avatarId || 0)}
                         alt={topThree[2].name}
                         className="w-full h-full object-cover"
                       />
                     </div>
-                    <div className={`absolute -bottom-1 -right-1 ${getRankBadgeColor(2)} rounded-full w-7 h-7 flex items-center justify-center font-bold text-xs shadow-md`}>
+                    <div className={`absolute -bottom-0.5 -right-0.5 md:-bottom-1 md:-right-1 ${getRankBadgeColor(2)} rounded-full w-4 h-4 md:w-6 md:h-6 flex items-center justify-center font-bold text-[8px] md:text-xs shadow-md`}>
                       #3
                     </div>
                   </div>
-                  <p className="text-xs md:text-sm font-bold text-gray-900 dark:text-white truncate max-w-[70px] md:max-w-[100px] mb-1">
+                  <p className="text-[9px] md:text-sm font-bold text-gray-900 dark:text-white truncate max-w-[45px] md:max-w-[90px] mb-0.5 md:mb-1">
                     {topThree[2].name}
                   </p>
                   {disconnectedPlayers.has(topThree[2].playerId) && (
-                    <span className="text-xs text-orange-600 dark:text-orange-400 font-medium animate-pulse mb-1">
+                    <span className="text-[8px] md:text-xs text-orange-600 dark:text-orange-400 font-medium animate-pulse mb-0.5 md:mb-1">
                       Reconnecting...
                     </span>
                   )}
                   {/* Voice Controls */}
-                  <div className="mb-1">
+                  <div className="mb-0.5 md:mb-1">
                     <PlayerVoiceControls 
                       playerId={topThree[2].playerId} 
                       isMe={topThree[2].playerId === socket.id}
                       size="xs"
                     />
                   </div>
-                  <p className="text-sm md:text-base font-bold text-gray-700 dark:text-gray-300 mb-2">
+                  <p className="text-[10px] md:text-base font-bold text-gray-700 dark:text-gray-300 mb-1 md:mb-2">
                     {topThree[2].score}
                   </p>
-                  <div className={`w-20 md:w-28 ${getPodiumHeight(2)} ${getPodiumColor(2)} rounded-t-xl shadow-lg flex items-center justify-center`}>
-                    <span className="text-3xl md:text-4xl font-bold text-white drop-shadow">3</span>
+                  <div className={`w-11 md:w-24 h-10 md:h-20 ${getPodiumColor(2)} rounded-t-lg md:rounded-t-xl shadow-lg flex items-center justify-center`}>
+                    <span className="text-base md:text-3xl font-bold text-white drop-shadow">3</span>
                   </div>
                 </motion.div>
               )}
             </div>
 
-              {/* Mobile Top 3 - Vertical List */}
-              <div className="md:hidden space-y-3">
+              {/* Mobile Top 3 - Vertical List - Hidden, using podium instead */}
+              <div className="hidden space-y-3">
                 {topThree.map((player, index) => (
                   <motion.div
                     key={player.playerId}
@@ -374,25 +374,25 @@ export default function Leaderboard() {
 
             {/* Runners Up */}
             {runnersUp.length > 0 && (
-              <div className="bg-white/50 dark:bg-black/50 backdrop-blur-xl rounded-2xl border border-gray-200 dark:border-gray-700 shadow-lg overflow-hidden">
-                <div className="p-4 border-b border-gray-200 dark:border-gray-700">
-                  <h3 className="text-sm font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+              <div className="bg-white/50 dark:bg-black/50 backdrop-blur-xl rounded-xl md:rounded-2xl border border-gray-200 dark:border-gray-700 shadow-lg overflow-hidden h-full flex flex-col">
+                <div className="p-2 md:p-4 border-b border-gray-200 dark:border-gray-700">
+                  <h3 className="text-xs md:text-sm font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                     Runners Up
                   </h3>
                 </div>
-                <div className="max-h-64 overflow-y-auto p-4 space-y-2">
+                <div className="h-full overflow-y-auto p-2 md:p-4 space-y-1.5 md:space-y-2">
                   {runnersUp.map((player, index) => (
                 <motion.div
                   key={player.playerId}
                   initial={{ x: -30, opacity: 0 }}
                   animate={{ x: 0, opacity: 1 }}
                   transition={{ delay: 0.5 + index * 0.05 }}
-                  className="flex items-center gap-3 p-4 bg-white/70 dark:bg-gray-800/70 rounded-xl border border-gray-200 dark:border-gray-700"
+                  className="flex items-center gap-1.5 md:gap-3 p-2 md:p-4 bg-white/70 dark:bg-gray-800/70 rounded-lg md:rounded-xl border border-gray-200 dark:border-gray-700"
                 >
-                  <div className="flex items-center justify-center w-8 h-8 bg-gray-200 dark:bg-gray-700 rounded-full font-bold text-xs text-gray-600 dark:text-gray-300">
+                  <div className="flex items-center justify-center w-5 h-5 md:w-8 md:h-8 bg-gray-200 dark:bg-gray-700 rounded-full font-bold text-[9px] md:text-xs text-gray-600 dark:text-gray-300">
                     {index + 4}
                   </div>
-                  <div className="w-10 h-10 rounded-full overflow-hidden ring-2 ring-gray-300 dark:ring-gray-600">
+                  <div className="w-7 h-7 md:w-10 md:h-10 rounded-full overflow-hidden ring-1 md:ring-2 ring-gray-300 dark:ring-gray-600">
                     <img
                       src={getAvatarUrl(player.appearance?.[0] || player.avatarId || 0)}
                       alt={player.name}
@@ -400,21 +400,21 @@ export default function Leaderboard() {
                     />
                   </div>
                   <div className="flex-1">
-                    <p className="text-sm font-semibold text-gray-900 dark:text-white">
+                    <p className="text-xs md:text-sm font-semibold text-gray-900 dark:text-white">
                       {player.name}
                     </p>
                     {disconnectedPlayers.has(player.playerId) && (
-                      <span className="text-xs text-orange-600 dark:text-orange-400 font-medium animate-pulse">
+                      <span className="text-[9px] md:text-xs text-orange-600 dark:text-orange-400 font-medium animate-pulse">
                         Reconnecting...
                       </span>
                     )}
                     {player.score > 0 && (
-                      <p className="text-xs text-green-600 dark:text-green-400 font-medium">
+                      <p className="text-[9px] md:text-xs text-green-600 dark:text-green-400 font-medium">
                         +{player.score} pts
                       </p>
                     )}
                     {/* Voice Controls */}
-                    <div className="mt-1">
+                    <div className="mt-0.5 md:mt-1">
                       <PlayerVoiceControls 
                         playerId={player.playerId} 
                         isMe={player.playerId === socket.id}
@@ -422,7 +422,7 @@ export default function Leaderboard() {
                       />
                     </div>
                   </div>
-                  <p className="text-base font-bold text-gray-700 dark:text-gray-300">
+                  <p className="text-xs md:text-base font-bold text-gray-700 dark:text-gray-300">
                     {player.score}
                   </p>
                   </motion.div>
@@ -435,10 +435,10 @@ export default function Leaderboard() {
             <div className="flex justify-center">
               <button
                 onClick={handleReturnToLobby}
-                className="px-8 py-4 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white font-bold rounded-xl shadow-lg transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center gap-2 text-base"
+                className="px-4 py-2 md:px-8 md:py-4 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white font-bold rounded-lg md:rounded-xl shadow-lg transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center gap-1.5 md:gap-2 text-xs md:text-base"
               >
                 Return to Lobby
-                <ArrowRight className="h-5 w-5" />
+                <ArrowRight className="h-3.5 w-3.5 md:h-5 md:w-5" />
               </button>
             </div>
           </motion.div>

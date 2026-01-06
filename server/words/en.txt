@@ -3376,7 +3376,6 @@ antiseptic
 antisocial
 antler
 antonym
-anus
 anxiety
 anxious
 any
@@ -6164,7 +6163,6 @@ buoy
 buoyancy
 buoyant
 buoyantly
-bur
 burble
 burbling
 burden

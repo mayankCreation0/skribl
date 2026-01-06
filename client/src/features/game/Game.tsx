@@ -80,7 +80,7 @@ const Game = ({ room }: { room: Room }) => {
         </div>
       ) : (
         // Desktop Layout - 3 Column Design
-        <div className="flex flex-col h-full bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-blue-500/10 dark:from-purple-900/20 dark:via-pink-900/20 dark:to-blue-900/20">
+        <div className="flex flex-col h-full bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-blue-500/10 dark:from-purple-900/20 dark:via-pink-900/20 dark:to-blue-900/20 overflow-hidden">
           {/* Header is now managed by App.tsx */}
 
           {/* Main Content: 3 Column Layout */}
