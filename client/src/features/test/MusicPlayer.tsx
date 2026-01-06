@@ -49,8 +49,8 @@ export default function MusicPlayer() {
     try {
       // Use server proxy endpoint to avoid CORS
       // Use full search endpoint which returns encrypted_media_url for full songs
-      const serverUrl = ENV.IS_DEV ? 'http://localhost:8000' : (ENV.SERVER_URL || 'http://localhost:8000');
-      const proxyUrl = `${serverUrl}/api/music/search/full?query=${encodeURIComponent(songName)}&limit=10`;
+      const serverUrl = ENV.SERVER_URL;
+      const proxyUrl = `${serverUrl}/api/audio/search/full?query=${encodeURIComponent(songName)}&limit=10`;
       
       console.log('Searching for full songs:', songName, 'via proxy:', proxyUrl);
       const response = await fetch(proxyUrl, {
@@ -151,8 +151,8 @@ export default function MusicPlayer() {
           const songId = song.id;
           
           // For music proxy, always use localhost in development
-          const serverUrl = ENV.IS_DEV ? 'http://localhost:8000' : (ENV.SERVER_URL || 'http://localhost:8000');
-          const detailsUrl = `${serverUrl}/api/music/song/${songId}`;
+          const serverUrl = ENV.SERVER_URL;
+          const detailsUrl = `${serverUrl}/api/audio/song/${songId}`;
           console.log('Fetching full song details for:', songId, detailsUrl);
           
           const detailsResponse = await fetch(detailsUrl, {
@@ -177,8 +177,8 @@ export default function MusicPlayer() {
                 console.log('✅ Found encrypted_media_url, decrypting to get full song...');
                 // Decrypt encrypted_media_url to get full song URLs
                 try {
-                  const serverUrl = ENV.IS_DEV ? 'http://localhost:8000' : (ENV.SERVER_URL || 'http://localhost:8000');
-                  const decryptUrl = `${serverUrl}/api/music/decrypt`;
+                  const serverUrl = ENV.SERVER_URL;
+                  const decryptUrl = `${serverUrl}/api/audio/decrypt`;
                   
                   const decryptResponse = await fetch(decryptUrl, {
                     method: 'POST',
@@ -222,8 +222,8 @@ export default function MusicPlayer() {
                 // Fallback: check more_info if it exists
                 console.log('Found encrypted_media_url in more_info, decrypting...');
                 try {
-                  const serverUrl = ENV.IS_DEV ? 'http://localhost:8000' : (ENV.SERVER_URL || 'http://localhost:8000');
-                  const decryptUrl = `${serverUrl}/api/music/decrypt`;
+                  const serverUrl = ENV.SERVER_URL;
+                  const decryptUrl = `${serverUrl}/api/audio/decrypt`;
                   
                   const decryptResponse = await fetch(decryptUrl, {
                     method: 'POST',
@@ -274,8 +274,8 @@ export default function MusicPlayer() {
         if (song.more_info?.encrypted_media_url) {
           // Try to decrypt encrypted_media_url from search results
           try {
-            const serverUrl = ENV.IS_DEV ? 'http://localhost:8000' : (ENV.SERVER_URL || 'http://localhost:8000');
-            const decryptUrl = `${serverUrl}/api/music/decrypt`;
+            const serverUrl = ENV.SERVER_URL;
+            const decryptUrl = `${serverUrl}/api/audio/decrypt`;
             console.log('Decrypting encrypted_media_url from search results...');
             
             const decryptResponse = await fetch(decryptUrl, {
@@ -336,9 +336,9 @@ export default function MusicPlayer() {
       // If we need to use proxy (for CORS), route through server
       let finalUrl = streamingUrl;
       if (useProxy && streamingUrl) {
-        const serverUrl = ENV.IS_DEV ? 'http://localhost:8000' : (ENV.SERVER_URL || 'http://localhost:8000');
+        const serverUrl = ENV.SERVER_URL;
         // Encode the original URL to pass it as a query parameter
-        finalUrl = `${serverUrl}/api/music/stream?url=${encodeURIComponent(streamingUrl)}`;
+        finalUrl = `${serverUrl}/api/audio/stream?url=${encodeURIComponent(streamingUrl)}`;
         console.log('Using proxy URL:', finalUrl);
       }
 

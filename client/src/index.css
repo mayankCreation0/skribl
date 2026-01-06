@@ -177,7 +177,30 @@ body {
     display: none;  /* Chrome, Safari, Opera */
   }
 
-  /* Thin scrollbar utility */
+  /* Custom scrollbar for music player */
+  .custom-scrollbar::-webkit-scrollbar {
+    display: block;
+    width: 6px;
+  }
+  
+  .custom-scrollbar::-webkit-scrollbar-track {
+    background: rgba(0, 0, 0, 0.1);
+    border-radius: 10px;
+  }
+  
+  .custom-scrollbar::-webkit-scrollbar-thumb {
+    background: linear-gradient(135deg, #9333ea 0%, #ec4899 100%);
+    border-radius: 10px;
+  }
+  
+  .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(135deg, #7c3aed 0%, #db2777 100%);
+  }
+  
+  .custom-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: #9333ea rgba(0, 0, 0, 0.1);
+  }
 
   /* Prevent unwanted translateX transforms */
   .no-translate-x {

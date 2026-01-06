@@ -3,12 +3,13 @@ import { EndTurnData, GameEvent, GameState, Room } from "../../types";
 import { socket } from "../../services/socket";
 import { useRoom } from "../../context/RoomContext";
 import { AnimatePresence, motion } from "framer-motion";
-import { Clock, Pause, Home, Settings } from "lucide-react";
+import { Clock, Pause, Home, Settings, Music } from "lucide-react";
 import useIsMobile from "../../hooks/useIsMobile";
 import { useNavigate } from "react-router-dom";
 import { cn } from "../../utils/utils";
 import { voiceService } from "../../services/voiceService";
 import { ThemeToggle } from "../../components/common/ThemeToggle";
+import MusicPlayerModal from "../../components/common/MusicPlayerModal";
 
 const GameHeader = () => {
   const [word, setWord] = useState<string | number[]>("");
@@ -20,6 +21,7 @@ const GameHeader = () => {
   >([]);
   const [showPauseModal, setShowPauseModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showMusicPlayer, setShowMusicPlayer] = useState(false);
   const isMobile = useIsMobile();
   const navigate = useNavigate();
 
@@ -239,8 +241,15 @@ const GameHeader = () => {
             </div>
           </div>
 
-          {/* Right: Settings Menu - Reduced Size */}
-          <div className="w-12 flex items-center justify-end">
+          {/* Right: Music & Settings Menu - Reduced Size */}
+          <div className="flex items-center gap-1">
+            <button 
+              onClick={() => setShowMusicPlayer(true)}
+              className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-purple-100 dark:hover:bg-purple-900/30 transition-colors"
+              title="Music Player"
+            >
+              <Music className="h-4 w-4 text-purple-600 dark:text-purple-400" />
+            </button>
             <button 
               onClick={handleSettingsClick}
               className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-accent transition-colors"
@@ -260,6 +269,18 @@ const GameHeader = () => {
             >
               <h2 className="text-xl font-bold mb-6 text-center">Game Settings</h2>
               
+              {/* Music Player */}
+              <button
+                onClick={() => {
+                  setShowSettingsModal(false);
+                  setShowMusicPlayer(true);
+                }}
+                className="flex items-center justify-between mb-3 p-3 rounded-xl bg-gradient-to-r from-purple-100 to-pink-100 dark:from-purple-900/30 dark:to-pink-900/30 hover:from-purple-200 hover:to-pink-200 dark:hover:from-purple-900/40 dark:hover:to-pink-900/40 transition-colors border border-purple-200 dark:border-purple-700"
+              >
+                <span className="text-sm font-semibold text-purple-700 dark:text-purple-300">Music Player</span>
+                <Music className="h-5 w-5 text-purple-600 dark:text-purple-400" />
+              </button>
+
               {/* Theme Toggle */}
               <div className="flex items-center justify-between mb-4 p-3 rounded-xl bg-gray-100 dark:bg-gray-800">
                 <span className="text-sm font-semibold">Theme</span>
@@ -289,6 +310,9 @@ const GameHeader = () => {
             </motion.div>
           </div>
         )}
+
+        {/* Music Player Modal */}
+        <MusicPlayerModal isOpen={showMusicPlayer} onClose={() => setShowMusicPlayer(false)} />
       </>
     );
   }
@@ -377,6 +401,9 @@ const GameHeader = () => {
           </motion.div>
         </div>
       )}
+
+      {/* Music Player Modal */}
+      <MusicPlayerModal isOpen={showMusicPlayer} onClose={() => setShowMusicPlayer(false)} />
     </>
   );
 };

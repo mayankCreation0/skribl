@@ -74,8 +74,8 @@ app.get("/", (req, res) => {
   });
 });
 
-// Music API proxy endpoint to avoid CORS issues (autocomplete - quick search)
-app.get("/api/music/search", async (req, res) => {
+// Audio API proxy endpoint to avoid CORS issues (autocomplete - quick search)
+app.get("/api/audio/search", async (req, res) => {
   try {
     const { query } = req.query;
     
@@ -111,7 +111,7 @@ app.get("/api/music/search", async (req, res) => {
 });
 
 // Full search endpoint using search.getResults (returns encrypted_media_url for full songs)
-app.get("/api/music/search/full", async (req, res) => {
+app.get("/api/audio/search/full", async (req, res) => {
   try {
     const { query, page = '0', limit = '10' } = req.query;
     
@@ -148,8 +148,8 @@ app.get("/api/music/search/full", async (req, res) => {
   }
 });
 
-// Music song details proxy endpoint
-app.get("/api/music/song/:songId", async (req, res) => {
+// Audio song details proxy endpoint
+app.get("/api/audio/song/:songId", async (req, res) => {
   try {
     const { songId } = req.params;
     
@@ -184,8 +184,8 @@ app.get("/api/music/song/:songId", async (req, res) => {
   }
 });
 
-// Music decryption endpoint to get full song URLs from encrypted_media_url
-app.post("/api/music/decrypt", async (req, res) => {
+// Audio decryption endpoint to get full song URLs from encrypted_media_url
+app.post("/api/audio/decrypt", async (req, res) => {
   try {
     const { encryptedMediaUrl } = req.body;
     
@@ -237,8 +237,8 @@ app.post("/api/music/decrypt", async (req, res) => {
   }
 });
 
-// Music audio stream proxy endpoint to avoid CORS issues
-app.get("/api/music/stream", async (req, res) => {
+// Audio stream proxy endpoint to avoid CORS issues
+app.get("/api/audio/stream", async (req, res) => {
   try {
     const { url } = req.query;
     
