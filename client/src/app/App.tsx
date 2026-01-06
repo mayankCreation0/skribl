@@ -10,6 +10,7 @@ import { PWAUpdatePrompt } from "../components/common/PWAUpdatePrompt";
 import { Toaster } from "../components/ui/toaster";
 import { useGameFlow } from "../hooks/useGameFlow";
 import { useFullscreenMode } from "../hooks/useFullscreenMode";
+import { Player } from "../types";
 
 const Home: React.FC = () => {
   const { room, shouldShowLobby, shouldShowGame } = useGameFlow();
@@ -28,13 +29,10 @@ const Home: React.FC = () => {
   const handleSendMessage = () => {
     if (!chatMessage.trim() || !room) return;
 
-    const newMessage = {
-      player: room.players.find(p => p.playerId === socket.id)?.name || "You",
-      message: chatMessage,
-      playerId: socket.id || ""
-    };
-
-    setChatMessages(prev => [...prev, newMessage]);
+    // Emit message via socket so all players receive it
+    socket.emit("guess", { guess: chatMessage });
+    
+    // Clear input after sending
     setChatMessage("");
   };
 
@@ -45,6 +43,27 @@ const Home: React.FC = () => {
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
+
+  // Listen for incoming lobby chat messages
+  useEffect(() => {
+    const handleIncomingMessage = (message: string, player: Player) => {
+      if (!player) return;
+      
+      const newMessage = {
+        player: player.name,
+        message: message,
+        playerId: player.playerId
+      };
+      
+      setChatMessages(prev => [...prev, newMessage]);
+    };
+
+    socket.on("guess", handleIncomingMessage);
+
+    return () => {
+      socket.off("guess", handleIncomingMessage);
+    };
+  }, []);
 
   // Close chat when clicking outside
   useEffect(() => {

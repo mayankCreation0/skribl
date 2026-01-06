@@ -91,10 +91,6 @@ export default function MessagesContext({
     ]);
   }
 
-  function clearChat() {
-    setMessages([]);
-  }
-
   function handleVoteKicking({
     voter,
     player: votee,
@@ -126,7 +122,8 @@ export default function MessagesContext({
   // }, []);
 
   useEffect(() => {
-    socket.on(GameEvent.GAME_STARTED, clearChat);
+    // REMOVED: clearChat on game start to maintain message persistence
+    // Messages should persist throughout lobby -> game -> leaderboard
     socket.on(GameEvent.GUESS, addMessageToChat);
     socket.on(GameEvent.GUESSED, addGuessedMessage);
     socket.on(GameEvent.PLAYER_JOINED, addPlayerJoinMessage);
@@ -138,7 +135,6 @@ export default function MessagesContext({
     socket.on("error", addErrorMessage);
 
     return () => {
-      socket.off(GameEvent.GAME_STARTED, clearChat);
       socket.off(GameEvent.GUESS, addMessageToChat);
       socket.off(GameEvent.PLAYER_JOINED, addPlayerJoinMessage);
       socket.off(GameEvent.PLAYER_LEFT, addPlayerLeftMessage);

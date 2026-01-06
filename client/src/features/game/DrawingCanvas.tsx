@@ -187,9 +187,9 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
     saveToHistory();
 
     // Emit fill event with canvas state for synchronization
-    // Use JPEG with lower quality to reduce memory usage
+    // Use PNG for lossless quality (no compression artifacts)
     try {
-      const imageDataUrl = canvas.toDataURL('image/jpeg', 0.7); // JPEG at 70% quality uses less memory
+      const imageDataUrl = canvas.toDataURL('image/png'); // PNG for perfect quality
       socket.emit(GameEvent.DRAW, {
         roomId,
         type: 'fill',
@@ -254,6 +254,7 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
     return () => window.removeEventListener('resize', resizeCanvas)
   }, [])
 
+
   const handleUndo = useCallback(() => {
     if (historyStep <= 0) return
     const canvas = canvasRef.current
@@ -267,7 +268,7 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
     
     // Emit undo event with canvas data for synchronization
     try {
-      const imageDataUrl = canvas.toDataURL('image/jpeg', 0.7) // JPEG to reduce memory
+      const imageDataUrl = canvas.toDataURL('image/png') // PNG for lossless quality
       socket.emit(GameEvent.DRAW, {
         roomId,
         type: 'undo',
@@ -291,7 +292,7 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
     
     // Emit redo event with canvas data for synchronization
     try {
-      const imageDataUrl = canvas.toDataURL('image/jpeg', 0.7) // JPEG to reduce memory
+      const imageDataUrl = canvas.toDataURL('image/png') // PNG for lossless quality
       socket.emit(GameEvent.DRAW, {
         roomId,
         type: 'redo',
@@ -342,7 +343,6 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
 
   const startDrawing = useCallback((e: React.MouseEvent | React.TouchEvent) => {
     if (!isDrawing) return
-    e.preventDefault() // Correct formatting
 
     const point = getCanvasPoint(e.nativeEvent)
     if (!point) return
@@ -355,11 +355,24 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
     setIsDrawingNow(true)
     lastPointRef.current = point
     currentPathRef.current = [point]
-  }, [isDrawing, getCanvasPoint, currentTool, currentColor, floodFill])
+    
+    // Draw a dot immediately for single clicks
+    const canvas = canvasRef.current
+    if (canvas) {
+      const ctx = canvas.getContext('2d')
+      if (ctx) {
+        ctx.globalCompositeOperation = currentTool === 'eraser' ? 'destination-out' : 'source-over'
+        ctx.fillStyle = currentColor
+        ctx.beginPath()
+        ctx.arc(point.x, point.y, currentWidth / 2, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.closePath()
+      }
+    }
+  }, [isDrawing, getCanvasPoint, currentTool, currentColor, currentWidth, floodFill])
 
   const continueDrawing = useCallback((e: React.MouseEvent | React.TouchEvent) => {
     if (!isDrawingNow || !isDrawing || currentTool === 'fill') return
-    e.preventDefault()
     const point = getCanvasPoint(e.nativeEvent)
     if (!point || !lastPointRef.current) return
     const canvas = canvasRef.current
@@ -385,10 +398,33 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
     if (!isDrawingNow) return
     if (batchTimerRef.current) { clearTimeout(batchTimerRef.current); batchTimerRef.current = null }
     flushBatchedPoints()
+    
+    // If user clicked without moving (single dot), emit it
+    if (currentPathRef.current.length === 1) {
+      const canvas = canvasRef.current
+      if (canvas) {
+        const point = currentPathRef.current[0]
+        const normalizedPoint: NormalizedPoint = { 
+          x: point.x / canvas.width, 
+          y: point.y / canvas.height 
+        }
+        socket.emit(GameEvent.DRAW, {
+          roomId,
+          type: 'dot',
+          data: {
+            point: normalizedPoint,
+            color: currentColor,
+            width: currentWidth,
+            tool: currentTool
+          }
+        })
+      }
+    }
+    
     setIsDrawingNow(false)
     lastPointRef.current = null
     if (currentPathRef.current.length > 0) { saveToHistory(); currentPathRef.current = [] }
-  }, [isDrawingNow, saveToHistory, flushBatchedPoints])
+  }, [isDrawingNow, saveToHistory, flushBatchedPoints, roomId, currentColor, currentWidth, currentTool])
 
   // Remote events
   useEffect(() => {
@@ -485,6 +521,21 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
             drawLine(from, to, point.color, point.width, point.tool)
           }
         })
+        return
+      }
+
+      if (data.type === 'dot' && data.data) {
+        // Handle remote dot (single click)
+        const point = {
+          x: data.data.point.x * canvas.width,
+          y: data.data.point.y * canvas.height
+        }
+        ctx.globalCompositeOperation = data.data.tool === 'eraser' ? 'destination-out' : 'source-over'
+        ctx.fillStyle = data.data.color
+        ctx.beginPath()
+        ctx.arc(point.x, point.y, data.data.width / 2, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.closePath()
         return
       }
 
