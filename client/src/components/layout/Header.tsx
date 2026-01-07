@@ -294,7 +294,7 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
           
           {/* Right Section - Icons with consistent sizing */}
-          <div className="flex items-center gap-1" ref={chatRef}>
+          <div className="flex items-center" ref={chatRef}>
             <button
               onClick={() => setShowMusicPlayer(true)}
               className="p-2 hover:bg-purple-100 dark:hover:bg-purple-900/30 rounded-lg transition-colors group"

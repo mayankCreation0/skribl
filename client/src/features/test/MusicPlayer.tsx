@@ -19,7 +19,7 @@ export default function MusicPlayer() {
   const [error, setError] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [searchUrl, setSearchUrl] = useState(ENV.MUSIC_SEARCH_URL || 'https://www.jiosaavn.com/api.php?__call=autocomplete.get&_format=json&_marker=0&cc=in&includeMetaTags=1&query=');
+  const [searchUrl, setSearchUrl] = useState(ENV.MUSIC_SEARCH_URL );
   const [songName, setSongName] = useState('');
   const [searchResults, setSearchResults] = useState<JioSaavnSong[]>([]);
   const [selectedSong, setSelectedSong] = useState<JioSaavnSong | null>(null);
