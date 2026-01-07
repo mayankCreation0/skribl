@@ -40,7 +40,8 @@ const Game = ({ room }: { room: Room }) => {
       {isMobile ? (
         // Mobile Layout - Fixed height to prevent resize when keyboard opens
         <div 
-          className="fixed h-full top-0 left-0 right-0 flex flex-col bg-gradient-to-br from-background via-background to-primary/5"
+          className="fixed top-0 left-0 right-0 flex flex-col bg-gradient-to-br from-background via-background to-primary/5"
+          style={{ height: `${initialHeight}px` }}
         >
           <GameHeader />
 
