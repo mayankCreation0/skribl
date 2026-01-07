@@ -714,10 +714,22 @@ export function setupSocket(io: Server) {
           const disconnectedSocketId = socket.id; // Store socket ID before disconnect
           const playerTokenForTimeout = auth.playerToken!; // Store token for timeout
           
+          logger.info("Player disconnected, scheduling timeout", {
+            playerName: player.name,
+            socketId: disconnectedSocketId,
+            roomId: room.roomId,
+            timeoutSeconds: config.RECONNECTION_TIMEOUT_SECONDS,
+            timeoutMs: config.RECONNECTION_TIMEOUT_SECONDS * 1000,
+            ttlSeconds: config.RECONNECTION_TTL_SECONDS,
+          });
+          
           setTimeout(async () => {
             logger.info(`Timeout callback executing after ${config.RECONNECTION_TIMEOUT_SECONDS} seconds`, {
               playerToken: playerTokenForTimeout,
-              socketId: disconnectedSocketId
+              socketId: disconnectedSocketId,
+              timeoutSeconds: config.RECONNECTION_TIMEOUT_SECONDS,
+              timeoutMs: config.RECONNECTION_TIMEOUT_SECONDS * 1000,
+              ttlSeconds: config.RECONNECTION_TTL_SECONDS,
             });
             
             // Check if player reconnected by looking up their token

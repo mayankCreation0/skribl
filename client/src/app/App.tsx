@@ -22,6 +22,7 @@ const Home: React.FC = () => {
   const [showChat, setShowChat] = useState(false);
   const [chatMessage, setChatMessage] = useState("");
   const [chatMessages, setChatMessages] = useState<Array<{ player: string; message: string; playerId: string }>>([]);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [copied, setCopied] = useState(false);
   const chatRef = useRef<HTMLDivElement>(null);
   const chatDropdownRef = useRef<HTMLDivElement>(null);
@@ -56,6 +57,11 @@ const Home: React.FC = () => {
       };
       
       setChatMessages(prev => [...prev, newMessage]);
+      
+      // Increment unread count if chat is closed and message is from another player
+      if (!showChat && player.playerId !== socket.id) {
+        setUnreadChatCount(prev => prev + 1);
+      }
     };
 
     socket.on("guess", handleIncomingMessage);
@@ -63,7 +69,14 @@ const Home: React.FC = () => {
     return () => {
       socket.off("guess", handleIncomingMessage);
     };
-  }, []);
+  }, [showChat]);
+
+  // Reset unread count when chat is opened
+  useEffect(() => {
+    if (showChat) {
+      setUnreadChatCount(0);
+    }
+  }, [showChat]);
 
   // Close chat when clicking outside
   useEffect(() => {
@@ -109,6 +122,7 @@ const Home: React.FC = () => {
             copied={copied}
             handleCopyUrl={handleCopyUrl}
             socketId={socket.id || ""}
+            unreadChatCount={unreadChatCount}
           />
           {shouldShowGame && <Game room={room!} />}
           {shouldShowLobby && <Lobby room={room!} socketId={socket.id || ""} />}

@@ -5,13 +5,14 @@ import { Room, GameEvent, GameState, EndTurnData } from "../../types";
 import { socket } from "../../services/socket";
 import { useRoom } from "../../context/RoomContext";
 import { AnimatePresence, motion } from "framer-motion";
-import { Clock, Pause, Home, MessageCircle, Copy, Check } from "lucide-react";
+import { Clock, Pause, Home, MessageCircle, Copy, Check, Music } from "lucide-react";
 import useIsMobile from "../../hooks/useIsMobile";
 import { cn } from "../../utils/utils";
 import { voiceService } from "../../services/voiceService";
 import Logo from "./Logo";
 import GlobalSpeakerControl from "../../features/voice/GlobalSpeakerControl";
 import { getAvatarUrl } from "../../utils/avatarUtils";
+import MusicPlayerModal from "../common/MusicPlayerModal";
 
 interface HeaderProps {
   type?: 'home' | 'lobby' | 'game';
@@ -29,6 +30,7 @@ interface HeaderProps {
   copied?: boolean;
   handleCopyUrl?: () => void;
   socketId?: string;
+  unreadChatCount?: number;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -46,6 +48,7 @@ export const Header: React.FC<HeaderProps> = ({
   copied,
   handleCopyUrl,
   socketId,
+  unreadChatCount = 0,
 }) => {
   const isMobile = useIsMobile();
 
@@ -55,6 +58,7 @@ export const Header: React.FC<HeaderProps> = ({
   const [timer, setTimer] = useState<number>(0);
   const [hintLetters, setHintLetters] = useState<{ letter: string; index: number }[]>([]);
   const [showPauseModal, setShowPauseModal] = useState(false);
+  const [showMusicPlayer, setShowMusicPlayer] = useState(false);
 
   // Get room context if available
   let settings, currentRound, me;
@@ -242,8 +246,17 @@ export const Header: React.FC<HeaderProps> = ({
             </h1>
             <ConnectionStatus />
           </div>
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => setShowMusicPlayer(true)}
+              className="p-2 hover:bg-purple-100 dark:hover:bg-purple-900/30 rounded-lg transition-colors group"
+              title="Music Player"
+            >
+              <Music className="w-5 h-5 text-purple-600 dark:text-purple-400 group-hover:scale-110 transition-transform" />
+            </button>
+            <div className="scale-75 md:scale-100 origin-center">
+              <ThemeToggle />
+            </div>
           </div>
         </>
       );
@@ -253,37 +266,57 @@ export const Header: React.FC<HeaderProps> = ({
     if (type === 'lobby') {
       return (
         <>
-          <div className="flex items-center gap-4">
-            <h1 className="text-2xl md:text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+          {/* Left Section - LOBBY text */}
+          <div className="flex items-center gap-2 md:gap-4">
+            <h1 className="text-xl md:text-2xl lg:text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
               LOBBY
             </h1>
           </div>
+          
+          {/* Center Section - Room ID (centered on mobile) */}
           <div className="flex items-center justify-center flex-1">
-            <div className="flex items-center gap-1 md:gap-2 px-1.5 py-0.5 md:px-2 md:py-1 bg-gray-100 dark:bg-gray-800 rounded-md">
-              <span className="text-[14px] md:text-xs font-mono font-bold text-gray-700 dark:text-gray-300">
+            <div className="flex items-center gap-1 md:gap-2 px-2 py-1 md:px-2.5 md:py-1.5 bg-gray-100 dark:bg-gray-800 rounded-lg shadow-sm">
+              <span className="text-sm md:text-base font-mono font-bold text-gray-700 dark:text-gray-300">
                 #{room?.roomId.toUpperCase()}
               </span>
               <button
                 onClick={handleCopyUrl}
-                className="p-0.5 md:p-1 hover:bg-gray-200 dark:hover:bg-gray-700 rounded transition-colors"
+                className="p-1 hover:bg-gray-200 dark:hover:bg-gray-700 rounded transition-colors"
                 title="Copy room link"
               >
                 {copied ? (
-                  <Check className="h-2.5 w-2.5 md:h-3 md:w-3 text-green-600" />
+                  <Check className="w-3 h-3 md:w-3.5 md:h-3.5 text-green-600" />
                 ) : (
-                  <Copy className="h-2.5 w-2.5 md:h-3 md:w-3 text-gray-600 dark:text-gray-400" />
+                  <Copy className="w-3 h-3 md:w-3.5 md:h-3.5 text-gray-600 dark:text-gray-400" />
                 )}
               </button>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <div className="relative" ref={chatRef}>
+          
+          {/* Right Section - Icons with consistent sizing */}
+          <div className="flex items-center gap-1" ref={chatRef}>
+            <button
+              onClick={() => setShowMusicPlayer(true)}
+              className="p-2 hover:bg-purple-100 dark:hover:bg-purple-900/30 rounded-lg transition-colors group"
+              title="Music Player"
+            >
+              <Music className="w-5 h-5 text-purple-600 dark:text-purple-400 group-hover:scale-110 transition-transform" />
+            </button>
+            <div className="scale-75 md:scale-100 origin-center">
+              <ThemeToggle />
+            </div>
+            <div className="relative">
               <button
                 onClick={() => setShowChat?.(!showChat)}
-                className="relative p-1.5 md:p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
+                className="relative p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
+                title={unreadChatCount > 0 ? `${unreadChatCount} unread messages` : 'Chat'}
               >
-                <MessageCircle className="h-4 w-4 md:h-5 md:w-5 text-gray-700 dark:text-gray-300" />
+                <MessageCircle className="w-5 h-5 text-gray-700 dark:text-gray-300" />
+                {unreadChatCount > 0 && (
+                  <span className="absolute -top-1 -right-1 flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-bold text-white bg-red-500 rounded-full border-2 border-white dark:border-gray-900 shadow-lg animate-pulse">
+                    {unreadChatCount > 99 ? '99+' : unreadChatCount}
+                  </span>
+                )}
               </button>
             </div>
           </div>
@@ -347,10 +380,19 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             </div>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setShowMusicPlayer(true)}
+              className="p-2 hover:bg-white/20 dark:hover:bg-black/20 rounded-lg transition-colors group"
+              title="Music Player"
+            >
+              <Music className="w-5 h-5 text-purple-600 dark:text-purple-400 group-hover:scale-110 transition-transform" />
+            </button>
             <GlobalSpeakerControl />
             <ConnectionStatus />
-            <ThemeToggle />
+            <div className="scale-75 md:scale-100 origin-center">
+              <ThemeToggle />
+            </div>
           </div>
         </>
       );
@@ -469,6 +511,9 @@ export const Header: React.FC<HeaderProps> = ({
           </motion.div>
         </div>
       )}
+
+      {/* Music Player Modal */}
+      <MusicPlayerModal isOpen={showMusicPlayer} onClose={() => setShowMusicPlayer(false)} />
     </>
   );
 };

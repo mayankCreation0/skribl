@@ -56,11 +56,11 @@ export function ConnectionStatus() {
   const getIcon = () => {
     switch (status) {
       case 'connected':
-        return <Wifi className="h-4 w-4" />
+        return <Wifi className="h-5 w-5" />
       case 'connecting':
-        return <Loader2 className="h-4 w-4 animate-spin" />
+        return <Loader2 className="h-5 w-5 animate-spin" />
       case 'disconnected':
-        return <WifiOff className="h-4 w-4" />
+        return <WifiOff className="h-5 w-5" />
       default:
         return null
     }

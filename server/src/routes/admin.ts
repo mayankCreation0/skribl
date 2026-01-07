@@ -7,6 +7,7 @@ import { AntiCheat } from "../utils/antiCheat";
 import { getPublicRooms, getRedisRoom } from "../utils/redis";
 import { cache } from "../utils/cache";
 import { Languages } from "../types";
+import { config } from "../config/env";
 
 /**
  * Admin API routes for monitoring and management
@@ -92,6 +93,14 @@ export function setupAdminRoutes(app: express.Application, io: Server) {
           activePlayers,
           activeRooms,
           activeGames,
+        },
+        config: {
+          reconnection: {
+            timeoutSeconds: config.RECONNECTION_TIMEOUT_SECONDS,
+            ttlSeconds: config.RECONNECTION_TTL_SECONDS,
+            timeoutMs: config.RECONNECTION_TIMEOUT_SECONDS * 1000,
+            ttlMs: config.RECONNECTION_TTL_SECONDS * 1000,
+          },
         },
         cache: cache.getStats(),
         antiCheat: AntiCheat.getStats(),
