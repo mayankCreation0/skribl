@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import PlayerScores from "../player/PlayerScores";
 import GameCanvas from "./GameCanvas";
 import Chat, { ChatMessages, ChatInput } from "../chat/Chat";
@@ -24,13 +25,23 @@ const Game = ({ room }: { room: Room }) => {
     storageKey: 'skribl-canvas-height',
   });
 
+  // Store initial viewport height to prevent resize when keyboard opens
+  const [initialHeight, setInitialHeight] = useState(window.innerHeight);
+
+  useEffect(() => {
+    // Capture the initial height once on mount
+    setInitialHeight(window.innerHeight);
+  }, []);
+
   return (
     <MessagesContext>
       <AudioManager />
 
       {isMobile ? (
-        // Mobile Layout - Fixed positioning to prevent scrolling on keyboard open
-        <div className="fixed inset-0 flex flex-col bg-gradient-to-br from-background via-background to-primary/5">
+        // Mobile Layout - Fixed height to prevent resize when keyboard opens
+        <div 
+          className="fixed h-full top-0 left-0 right-0 flex flex-col bg-gradient-to-br from-background via-background to-primary/5"
+        >
           <GameHeader />
 
           <div
@@ -68,20 +79,8 @@ const Game = ({ room }: { room: Room }) => {
         </div>
       ) : (
         // Desktop Layout - 3 Column Design
-        <div className="flex flex-col h-full bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-blue-500/10 dark:from-purple-900/20 dark:via-pink-900/20 dark:to-blue-900/20">
-          {/* Header with Logo, Timer, and Controls */}
-          <div className="flex items-center justify-between px-6 py-3 bg-background/80 backdrop-blur-lg border-b border-border shrink-0">
-            {/* Logo on Left */}
-            <Logo />
-            
-            {/* Everything else on Right */}
-            <div className="flex items-center gap-4">
-              <GlobalSpeakerControl />
-              <ConnectionStatus />
-              <GameHeader />
-              <ThemeToggle />
-            </div>
-          </div>
+        <div className="flex flex-col h-full bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-blue-500/10 dark:from-purple-900/20 dark:via-pink-900/20 dark:to-blue-900/20 overflow-hidden">
+          {/* Header is now managed by App.tsx */}
 
           {/* Main Content: 3 Column Layout */}
           <div className="flex flex-1 gap-4 p-6 overflow-hidden">

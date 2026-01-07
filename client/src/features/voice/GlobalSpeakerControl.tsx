@@ -14,10 +14,10 @@ interface GlobalSpeakerControlProps {
 const GlobalSpeakerControl: React.FC<GlobalSpeakerControlProps> = ({ className }) => {
   const { globalSpeakerEnabled, toggleGlobalSpeaker, activeVoiceUsers } = useVoice()
 
-  // Only show if there are active voice users
-  if (activeVoiceUsers.size === 0) {
-    return null
-  }
+  // Always show speaker control so user can toggle it anytime
+  // if (activeVoiceUsers.size === 0) {
+  //   return null
+  // }
 
   return (
     <button
@@ -35,12 +35,12 @@ const GlobalSpeakerControl: React.FC<GlobalSpeakerControlProps> = ({ className }
     >
       {globalSpeakerEnabled ? (
         <>
-          <Volume2 className="w-4 h-4" />
+          <Volume2 className="w-5 h-5" />
           <span className="text-xs font-medium hidden sm:inline">Speaker On</span>
         </>
       ) : (
         <>
-          <VolumeX className="w-4 h-4" />
+          <VolumeX className="w-5 h-5" />
           <span className="text-xs font-medium hidden sm:inline">Speaker Off</span>
         </>
       )}

@@ -150,12 +150,20 @@ export const ChatMessages = () => {
 export const ChatInput = () => {
   const [message, setMessage] = useState<string>("");
   const { myTurn } = useRoom();
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const handleSend = () => {
     if (message.trim()) {
       socket.emit(GameEvent.GUESS, { guess: message });
       setMessage("");
     }
+  };
+
+  const handleFocus = () => {
+    // Scroll input into view when keyboard opens on mobile
+    setTimeout(() => {
+      inputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 300); // Delay to allow keyboard to open
   };
 
   return (
@@ -167,8 +175,10 @@ export const ChatInput = () => {
       className="flex items-center gap-2 p-2 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shrink-0 w-full"
     >
       <input
+        ref={inputRef}
         value={message}
         onChange={(e) => setMessage(e.target.value)}
+        onFocus={handleFocus}
         placeholder="Type your guess here..."
         disabled={myTurn}
         className="flex-1 px-3 py-2.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed transition-colors"

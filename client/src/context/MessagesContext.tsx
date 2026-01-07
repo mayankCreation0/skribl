@@ -91,10 +91,6 @@ export default function MessagesContext({
     ]);
   }
 
-  function clearChat() {
-    setMessages([]);
-  }
-
   function handleVoteKicking({
     voter,
     player: votee,
@@ -126,12 +122,12 @@ export default function MessagesContext({
   // }, []);
 
   useEffect(() => {
-    socket.on(GameEvent.GAME_STARTED, clearChat);
+    // REMOVED: clearChat on game start to maintain message persistence
+    // Messages should persist throughout lobby -> game -> leaderboard
     socket.on(GameEvent.GUESS, addMessageToChat);
     socket.on(GameEvent.GUESSED, addGuessedMessage);
     socket.on(GameEvent.PLAYER_JOINED, addPlayerJoinMessage);
     socket.on(GameEvent.PLAYER_LEFT, addPlayerLeftMessage);
-    socket.on(GameEvent.GUESSED, addGuessedMessage);
     socket.on(GameEvent.WORD_CHOSEN, addWordChosen);
     socket.on(GameEvent.GUESS_WORD_CHOSEN, addWordChosen); // Also listen to this event for non-drawers
     socket.on(GameEvent.TURN_END, addWordWas);
@@ -139,7 +135,6 @@ export default function MessagesContext({
     socket.on("error", addErrorMessage);
 
     return () => {
-      socket.on(GameEvent.GAME_STARTED, clearChat);
       socket.off(GameEvent.GUESS, addMessageToChat);
       socket.off(GameEvent.PLAYER_JOINED, addPlayerJoinMessage);
       socket.off(GameEvent.PLAYER_LEFT, addPlayerLeftMessage);
@@ -147,7 +142,7 @@ export default function MessagesContext({
       socket.off(GameEvent.WORD_CHOSEN, addWordChosen);
       socket.off(GameEvent.GUESS_WORD_CHOSEN, addWordChosen); // Clean up this listener too
       socket.off(GameEvent.TURN_END, addWordWas);
-      socket.on(GameEvent.KICKING_VOTE, handleVoteKicking);
+      socket.off(GameEvent.KICKING_VOTE, handleVoteKicking);
       socket.off("error", addErrorMessage);
     };
   });

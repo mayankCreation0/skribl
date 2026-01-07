@@ -16,6 +16,9 @@ export const ENV = {
   FALLBACK_TURN_URL_2: import.meta.env.VITE_FALLBACK_TURN_URL_2 || '',
   FALLBACK_TURN_USERNAME_2: import.meta.env.VITE_FALLBACK_TURN_USERNAME_2 || '',
   FALLBACK_TURN_CREDENTIAL_2: import.meta.env.VITE_FALLBACK_TURN_CREDENTIAL_2 || '',
+  
+  // Music Search URL for testing
+  MUSIC_SEARCH_URL: import.meta.env.VITE_MUSIC_SEARCH_URL || '',
 } as const
 
 export function getEnv<T = string>(key: string, defaultValue?: T): T {

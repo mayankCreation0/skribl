@@ -337,28 +337,28 @@ export default function JoinGameForm() {
   };
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-[80vh] w-full p-4 fade-in animate-in duration-500">
-      <div className="w-full max-w-md lg:max-w-2xl">
+    <div className="flex px-4 flex-col max-h-full min-h-fit m-auto items-center justify-center w-full fade-in animate-in duration-500 overflow-y-auto overflow-x-hidden scrollbar-hide">
+      <div className="w-full max-w-md h-full lg:max-w-2xl">
         {/* Main Card */}
         <div className="relative bg-white/90 dark:bg-black/90 backdrop-blur-sm rounded-2xl md:rounded-3xl overflow-hidden border border-gray-200 dark:border-gray-800">
           
           {error && (
-            <div className="mx-4 mt-4 md:mx-6 md:mt-6 bg-red-500/10 border border-red-500/20 rounded-lg p-3 text-sm text-red-500 text-center font-medium animate-in slide-in-from-top-2">
+            <div className="mx-3 mt-3 md:mx-6 md:mt-6 bg-red-500/10 border border-red-500/20 rounded-lg p-2 md:p-3 text-xs md:text-sm text-red-500 text-center font-medium animate-in slide-in-from-top-2">
               {error}
             </div>
           )}
 
           {joiningFromLink && roomId && (
-            <div className="mx-4 mt-4 md:mx-6 md:mt-6 bg-blue-500/10 border border-blue-500/20 rounded-xl p-4 flex items-center justify-center gap-2 text-blue-600 dark:text-blue-400">
-              <span className="relative flex h-3 w-3">
+            <div className="mx-3 mt-3 md:mx-6 md:mt-6 bg-blue-500/10 border border-blue-500/20 rounded-lg md:rounded-xl p-2.5 md:p-4 flex items-center justify-center gap-1.5 md:gap-2 text-blue-600 dark:text-blue-400 text-xs md:text-sm">
+              <span className="relative flex h-2 w-2 md:h-3 md:w-3">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-3 w-3 bg-blue-500"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 md:h-3 md:w-3 bg-blue-500"></span>
               </span>
-              Joining Room: <span className="font-bold text-lg font-mono">{roomId.toUpperCase()}</span>
+              Joining Room: <span className="font-bold text-sm md:text-lg font-mono">{roomId.toUpperCase()}</span>
             </div>
           )}
 
-          <div className="p-6 md:p-8 lg:p-10 space-y-6 md:space-y-8">
+          <div className="p-4 md:p-5 space-y-4 md:space-y-5">
             {/* Avatar Section */}
             <div className="flex justify-center">
               <AvatarSelector
@@ -368,23 +368,23 @@ export default function JoinGameForm() {
             </div>
 
             {/* Inputs */}
-            <div className="grid grid-cols-1 gap-4">
+            <div className="grid grid-cols-1 gap-3 md:gap-4">
               <div className="space-y-2">
-                <label className="text-sm font-semibold ml-1 text-gray-700 dark:text-gray-300">Nickname</label>
+                <label className="text-xs md:text-sm font-semibold ml-1 text-gray-700 dark:text-gray-300">Nickname</label>
                 <input
                   type="text"
                   value={playerData.name}
                   onChange={(e) => setPlayerData({ ...playerData, name: e.target.value })}
                   placeholder="Enter your name..."
-                  className="w-full px-4 py-3.5 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-300 dark:border-gray-700 focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500 transition-all outline-none font-medium placeholder:text-gray-400"
+                  className="w-full px-3 py-2.5 md:px-4 md:py-3.5 rounded-lg md:rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-300 dark:border-gray-700 focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500 transition-all outline-none font-mono font-bold text-xs md:text-sm placeholder:text-gray-400"
                   maxLength={12}
                 />
               </div>
 
               <div className="space-y-2">
-                <label className="text-sm font-semibold ml-1 text-gray-700 dark:text-gray-300">Language</label>
+                <label className="text-xs md:text-sm font-semibold ml-1 text-gray-700 dark:text-gray-300">Language</label>
                 <select
-                  className="w-full px-4 py-3.5 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-300 dark:border-gray-700 focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500 transition-all outline-none cursor-pointer font-medium"
+                  className="w-full px-3 py-2.5 md:px-4 md:py-3.5 rounded-lg md:rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-300 dark:border-gray-700 focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500 transition-all outline-none cursor-pointer text-sm md:text-base font-medium"
                   value={language}
                   onChange={(e) => setLanguage(e.target.value as Languages)}
                 >
@@ -404,13 +404,13 @@ export default function JoinGameForm() {
                   disabled={isConnecting}
                 >
                   {isConnecting ? (
-                    <span className="glitch" data-glitch="JOINING">JOINING</span>
+                    <span className="glitch text-sm md:text-lg" data-glitch="JOINING">JOINING</span>
                   ) : (
                     <>
                       <span className="brutalist-icon">
-                        <LogIn className="h-5 w-5" />
+                        <LogIn className="h-4 w-4 md:h-5 md:w-5" />
                       </span>
-                      <span className="brutalist-button-text">Join Room</span>
+                      <span className="brutalist-button-text text-sm md:text-lg">Join Room</span>
                     </>
                   )}
                 </button>
@@ -422,13 +422,13 @@ export default function JoinGameForm() {
                     disabled={isConnecting}
                   >
                     {isConnecting ? (
-                      <span className="glitch" data-glitch="PLAYING">PLAYING</span>
+                      <span className="glitch text-sm md:text-lg" data-glitch="PLAYING">PLAYING</span>
                     ) : (
                       <>
                         <span className="brutalist-icon">
-                          <Gamepad2 className="h-5 w-5" />
+                          <Gamepad2 className="h-4 w-4 md:h-5 md:w-5" />
                         </span>
-                        <span className="brutalist-button-text">Play Now</span>
+                        <span className="brutalist-button-text text-sm md:text-lg">Play Now</span>
                       </>
                     )}
                   </button>
@@ -439,13 +439,13 @@ export default function JoinGameForm() {
                     disabled={isConnecting}
                   >
                     {isConnecting ? (
-                      <span className="glitch" data-glitch="CREATING">CREATING</span>
+                      <span className="glitch text-sm md:text-lg" data-glitch="CREATING">CREATING</span>
                     ) : (
                       <>
                         <span className="brutalist-icon">
-                          <Wand2 className="h-5 w-5" />
+                          <Wand2 className="h-4 w-4 md:h-5 md:w-5" />
                         </span>
-                        <span className="brutalist-button-text">Create Private Room</span>
+                        <span className="brutalist-button-text text-sm md:text-lg">Create Private Room</span>
                       </>
                     )}
                   </button>
@@ -455,28 +455,28 @@ export default function JoinGameForm() {
                     {!showRoomCodeInput ? (
                       <button
                         onClick={() => setShowRoomCodeInput(true)}
-                        className="w-full py-3 text-sm font-semibold text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 transition-colors"
+                        className="w-full pt-1 md:pt-2 text-xs md:text-sm font-semibold text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 transition-colors"
                       >
                         Have a room code? Join here
                       </button>
                     ) : (
                       <div className="space-y-2 animate-in slide-in-from-top-2">
-                        <div className="flex gap-2">
+                        <div className="flex gap-1.5 md:gap-2">
                           <input
                             type="text"
                             value={manualRoomCode}
                             onChange={(e) => setManualRoomCode(e.target.value.toUpperCase())}
                             placeholder="ENTER CODE"
-                            className="flex-1 px-4 py-3 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-300 dark:border-gray-700 focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500 transition-all outline-none font-mono font-bold text-center uppercase"
+                            className="flex-1 px-3 py-2 md:px-4 md:py-3 rounded-lg md:rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-300 dark:border-gray-700 focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500 transition-all outline-none font-mono font-bold text-xs md:text-sm text-center uppercase"
                             maxLength={6}
                           />
                           <Button
                             size="lg"
                             onClick={handleJoinWithCode}
                             disabled={isConnecting}
-                            className="bg-gradient-to-r from-purple-500 to-pink-500 hover:brightness-110"
+                            className="bg-gradient-to-r from-purple-500 to-pink-500 hover:brightness-110 h-9 md:h-11 px-3 md:px-4"
                           >
-                            <LogIn className="h-5 w-5" />
+                            <LogIn className="h-4 w-4 md:h-5 md:w-5" />
                           </Button>
                         </div>
                         <button
@@ -484,7 +484,7 @@ export default function JoinGameForm() {
                             setShowRoomCodeInput(false);
                             setManualRoomCode("");
                           }}
-                          className="w-full text-xs text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 transition-colors"
+                          className="w-full text-[10px] md:text-xs text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 transition-colors"
                         >
                           Cancel
                         </button>
@@ -498,7 +498,7 @@ export default function JoinGameForm() {
         </div>
 
         {/* Footer info */}
-        <div className="mt-6 text-center text-sm text-gray-600 dark:text-gray-400">
+        <div className="mt-2 md:mt-4 text-center text-xs md:text-sm text-gray-600 dark:text-gray-400">
           <p>Draw, Guess, Win! 🎨</p>
         </div>
       </div>

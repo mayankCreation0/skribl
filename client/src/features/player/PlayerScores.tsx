@@ -31,15 +31,33 @@ const PlayerScores: React.FC = () => {
     setDisplayers(room.players);
   }
 
+  function playerGuessed(guessedPlayer: Player) {
+    // Update the player's guessed status in the local state
+    setDisplayers((prevDisplayers) =>
+      prevDisplayers.map((p) =>
+        p.playerId === guessedPlayer.playerId
+          ? { ...p, guessed: true, guessedAt: guessedPlayer.guessedAt }
+          : p
+      )
+    );
+  }
+
+  // Sync displayers with players from RoomContext when it changes
+  useEffect(() => {
+    setDisplayers(players);
+  }, [players]);
+
   useEffect(() => {
     socket.on(GameEvent.PLAYER_JOINED, addPlayer);
     socket.on(GameEvent.PLAYER_LEFT, removePlayer);
     socket.on(GameEvent.TURN_END, roundEnd);
+    socket.on(GameEvent.GUESSED, playerGuessed);
 
     return () => {
       socket.off(GameEvent.PLAYER_JOINED, addPlayer);
       socket.off(GameEvent.PLAYER_LEFT, removePlayer);
       socket.off(GameEvent.TURN_END, roundEnd);
+      socket.off(GameEvent.GUESSED, playerGuessed);
     };
   });
 
@@ -65,7 +83,7 @@ const PlayerScores: React.FC = () => {
         </div>
       )}
       
-      <motion.div className={isMobile ? "flex-1 overflow-hidden space-y-1 min-h-0 " : "flex-1 overflow-y-auto p-1 space-y-2"}>
+      <motion.div className={isMobile ? "flex-1 overflow-y-auto space-y-1 min-h-0 scrollbar-hide p-1" : "flex-1 overflow-y-auto p-1 space-y-2 scrollbar-hide"}>
         <AnimatePresence>
           {displayers
             .sort((a, b) => b.score - a.score)

@@ -15,6 +15,7 @@ import {
   PaintBucket,
   Check,
 } from 'lucide-react'
+import { Popover, PopoverTrigger, PopoverContent } from '../../components/ui/popover'
 
 interface DrawingCanvasProps {
   roomId: string
@@ -52,8 +53,8 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
   const [history, setHistory] = useState<ImageData[]>([])
   const [historyStep, setHistoryStep] = useState(-1)
 
-  // UI State - No longer needed as palette is always visible
-  // const [isToolsOpen, setIsToolsOpen] = useState(false)
+  // UI State
+  const [isColorPickerOpen, setIsColorPickerOpen] = useState(false)
 
   // Refs
   const lastPointRef = useRef<Point | null>(null)
@@ -186,9 +187,9 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
     saveToHistory();
 
     // Emit fill event with canvas state for synchronization
-    // Use JPEG with lower quality to reduce memory usage
+    // Use PNG for lossless quality (no compression artifacts)
     try {
-      const imageDataUrl = canvas.toDataURL('image/jpeg', 0.7); // JPEG at 70% quality uses less memory
+      const imageDataUrl = canvas.toDataURL('image/png'); // PNG for perfect quality
       socket.emit(GameEvent.DRAW, {
         roomId,
         type: 'fill',
@@ -253,6 +254,7 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
     return () => window.removeEventListener('resize', resizeCanvas)
   }, [])
 
+
   const handleUndo = useCallback(() => {
     if (historyStep <= 0) return
     const canvas = canvasRef.current
@@ -266,7 +268,7 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
     
     // Emit undo event with canvas data for synchronization
     try {
-      const imageDataUrl = canvas.toDataURL('image/jpeg', 0.7) // JPEG to reduce memory
+      const imageDataUrl = canvas.toDataURL('image/png') // PNG for lossless quality
       socket.emit(GameEvent.DRAW, {
         roomId,
         type: 'undo',
@@ -290,7 +292,7 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
     
     // Emit redo event with canvas data for synchronization
     try {
-      const imageDataUrl = canvas.toDataURL('image/jpeg', 0.7) // JPEG to reduce memory
+      const imageDataUrl = canvas.toDataURL('image/png') // PNG for lossless quality
       socket.emit(GameEvent.DRAW, {
         roomId,
         type: 'redo',
@@ -341,7 +343,6 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
 
   const startDrawing = useCallback((e: React.MouseEvent | React.TouchEvent) => {
     if (!isDrawing) return
-    e.preventDefault() // Correct formatting
 
     const point = getCanvasPoint(e.nativeEvent)
     if (!point) return
@@ -354,11 +355,24 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
     setIsDrawingNow(true)
     lastPointRef.current = point
     currentPathRef.current = [point]
-  }, [isDrawing, getCanvasPoint, currentTool, currentColor, floodFill])
+    
+    // Draw a dot immediately for single clicks
+    const canvas = canvasRef.current
+    if (canvas) {
+      const ctx = canvas.getContext('2d')
+      if (ctx) {
+        ctx.globalCompositeOperation = currentTool === 'eraser' ? 'destination-out' : 'source-over'
+        ctx.fillStyle = currentColor
+        ctx.beginPath()
+        ctx.arc(point.x, point.y, currentWidth / 2, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.closePath()
+      }
+    }
+  }, [isDrawing, getCanvasPoint, currentTool, currentColor, currentWidth, floodFill])
 
   const continueDrawing = useCallback((e: React.MouseEvent | React.TouchEvent) => {
     if (!isDrawingNow || !isDrawing || currentTool === 'fill') return
-    e.preventDefault()
     const point = getCanvasPoint(e.nativeEvent)
     if (!point || !lastPointRef.current) return
     const canvas = canvasRef.current
@@ -384,10 +398,33 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
     if (!isDrawingNow) return
     if (batchTimerRef.current) { clearTimeout(batchTimerRef.current); batchTimerRef.current = null }
     flushBatchedPoints()
+    
+    // If user clicked without moving (single dot), emit it
+    if (currentPathRef.current.length === 1) {
+      const canvas = canvasRef.current
+      if (canvas) {
+        const point = currentPathRef.current[0]
+        const normalizedPoint: NormalizedPoint = { 
+          x: point.x / canvas.width, 
+          y: point.y / canvas.height 
+        }
+        socket.emit(GameEvent.DRAW, {
+          roomId,
+          type: 'dot',
+          data: {
+            point: normalizedPoint,
+            color: currentColor,
+            width: currentWidth,
+            tool: currentTool
+          }
+        })
+      }
+    }
+    
     setIsDrawingNow(false)
     lastPointRef.current = null
     if (currentPathRef.current.length > 0) { saveToHistory(); currentPathRef.current = [] }
-  }, [isDrawingNow, saveToHistory, flushBatchedPoints])
+  }, [isDrawingNow, saveToHistory, flushBatchedPoints, roomId, currentColor, currentWidth, currentTool])
 
   // Remote events
   useEffect(() => {
@@ -487,6 +524,21 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
         return
       }
 
+      if (data.type === 'dot' && data.data) {
+        // Handle remote dot (single click)
+        const point = {
+          x: data.data.point.x * canvas.width,
+          y: data.data.point.y * canvas.height
+        }
+        ctx.globalCompositeOperation = data.data.tool === 'eraser' ? 'destination-out' : 'source-over'
+        ctx.fillStyle = data.data.color
+        ctx.beginPath()
+        ctx.arc(point.x, point.y, data.data.width / 2, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.closePath()
+        return
+      }
+
       if (data.type === 'clear') {
         ctx.fillStyle = '#FFFFFF'
         ctx.fillRect(0, 0, canvas.width, canvas.height)
@@ -568,16 +620,16 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
       {/* Fixed Toolbar at Bottom of Canvas */}
       {isDrawing && (
         <div className="w-full bg-white dark:bg-gray-900 border-t-2 border-gray-200 dark:border-gray-700">
-          <div className="max-w-6xl mx-auto px-3 py-3 sm:px-4 sm:py-4">
+          <div className="max-w-6xl mx-auto px-2 py-1 sm:px-4 sm:py-4">
             
             {/* Main Controls - Responsive Layout */}
-            <div className="flex flex-col gap-3 sm:gap-4">
+            <div className="flex flex-col gap-1 sm:gap-4">
               
               {/* Tools & Actions Row */}
-              <div className="flex items-center justify-between gap-2 sm:gap-3">
+              <div className="flex items-center justify-between gap-1.5 sm:gap-3">
                 
                 {/* Drawing Tools */}
-                <div className="flex items-center gap-1.5 sm:gap-2 bg-gray-100 dark:bg-gray-800 p-1 sm:p-1.5 rounded-xl">
+                <div className="flex items-center bg-gray-100 dark:bg-gray-800 p-0.5 sm:p-1.5 rounded-lg sm:rounded-xl gap-1">
                   {[
                     { id: 'brush', icon: Brush, label: 'Brush' },
                     { id: 'eraser', icon: Eraser, label: 'Eraser' },
@@ -589,18 +641,63 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
                       variant={currentTool === t.id ? 'default' : 'ghost'}
                       onClick={() => setCurrentTool(t.id as 'brush' | 'eraser' | 'fill')}
                       className={cn(
-                        "rounded-lg h-9 w-9 sm:h-10 sm:w-10 transition-all",
+                        "rounded-lg h-7 w-7 sm:h-10 sm:w-10 transition-all",
                         currentTool === t.id && "shadow-md scale-105 bg-blue-500 hover:bg-blue-600 text-white"
                       )}
                       title={t.label}
                     >
-                      <t.icon className="h-4 w-4 sm:h-5 sm:w-5" />
+                      <t.icon className="h-3.5 w-3.5 sm:h-5 sm:w-5" />
                     </Button>
                   ))}
+                  
+                  {/* Color Picker Button - Mobile Only */}
+                  {isMobile && (
+                    <Popover open={isColorPickerOpen} onOpenChange={setIsColorPickerOpen}>
+                      <PopoverTrigger asChild>
+                        <button
+                          className={cn(
+                            "rounded-lg h-7 w-7 border-2 transition-all hover:scale-105",
+                            "border-gray-300 dark:border-gray-600 shadow-sm hover:shadow-md"
+                          )}
+                          style={{ backgroundColor: currentColor }}
+                          title="Select Color"
+                        />
+                      </PopoverTrigger>
+                      <PopoverContent 
+                        className="w-auto p-2 sm:p-3 bg-white dark:bg-gray-800"
+                        align="start"
+                        side="top"
+                      >
+                        <div className="grid grid-cols-6 gap-1.5 sm:gap-2">
+                          {COLORS.map((c) => (
+                            <button
+                              key={c}
+                              onClick={() => {
+                                setCurrentColor(c)
+                                setIsColorPickerOpen(false)
+                              }}
+                              className={cn(
+                                "aspect-square rounded-full border-2 transition-all hover:scale-110 w-7 h-7 sm:w-8 sm:h-8",
+                                currentColor === c 
+                                  ? "ring-2 ring-blue-500 ring-offset-2 ring-offset-white dark:ring-offset-gray-800 scale-110 border-white dark:border-gray-900 shadow-lg" 
+                                  : "border-gray-300 dark:border-gray-600"
+                              )}
+                              style={{ backgroundColor: c }}
+                              title={c}
+                            >
+                              {currentColor === c && (
+                                <Check className={cn("h-3.5 w-3.5 sm:h-4 sm:w-4 mx-auto", c === '#FFFFFF' || c === '#EAB308' ? "text-gray-800" : "text-white")} />
+                              )}
+                            </button>
+                          ))}
+                        </div>
+                      </PopoverContent>
+                    </Popover>
+                  )}
                 </div>
 
-                {/* Size Slider - Desktop */}
-                <div className="hidden sm:flex items-center gap-3 flex-1 max-w-[200px] lg:max-w-[280px] bg-gray-100 dark:bg-gray-800 px-3 py-2 rounded-xl">
+                {/* Size Slider - Desktop (1250px and above) */}
+                <div className="hidden slider:flex items-center gap-3 flex-1 max-w-[280px] bg-gray-100 dark:bg-gray-800 px-3 py-2 rounded-xl">
                   <span className="text-xs font-semibold text-gray-600 dark:text-gray-400 whitespace-nowrap">SIZE</span>
                   <Slider 
                     value={[currentWidth]} 
@@ -614,42 +711,42 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
                 </div>
 
                 {/* History Actions */}
-                <div className="flex items-center gap-1 sm:gap-1.5 bg-gray-100 dark:bg-gray-800 p-1 sm:p-1.5 rounded-xl">
+                <div className="flex items-center gap-0.5 sm:gap-1.5 bg-gray-100 dark:bg-gray-800 p-0.5 sm:p-1.5 rounded-lg sm:rounded-xl">
                   <Button 
                     size="icon" 
                     variant="ghost" 
                     onClick={handleUndo} 
                     disabled={historyStep <= 0} 
-                    className="rounded-lg h-9 w-9 sm:h-10 sm:w-10 hover:bg-gray-200 dark:hover:bg-gray-700"
+                    className="rounded-lg h-7 w-7 sm:h-10 sm:w-10 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100"
                     title="Undo"
                   >
-                    <Undo2 className="h-4 w-4 sm:h-5 sm:w-5" />
+                    <Undo2 className="h-3.5 w-3.5 sm:h-5 sm:w-5" />
                   </Button>
                   <Button 
                     size="icon" 
                     variant="ghost" 
                     onClick={handleRedo} 
                     disabled={historyStep >= history.length - 1} 
-                    className="rounded-lg h-9 w-9 sm:h-10 sm:w-10 hover:bg-gray-200 dark:hover:bg-gray-700"
+                    className="rounded-lg h-7 w-7 sm:h-10 sm:w-10 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100"
                     title="Redo"
                   >
-                    <Redo2 className="h-4 w-4 sm:h-5 sm:w-5" />
+                    <Redo2 className="h-3.5 w-3.5 sm:h-5 sm:w-5" />
                   </Button>
-                  <div className="w-px h-6 sm:h-7 bg-gray-300 dark:bg-gray-600 mx-0.5" />
+                  <div className="w-px h-5 sm:h-7 bg-gray-300 dark:bg-gray-600 mx-0.5" />
                   <Button 
                     size="icon" 
                     variant="ghost" 
                     onClick={handleClear} 
-                    className="rounded-lg h-9 w-9 sm:h-10 sm:w-10 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+                    className="rounded-lg h-7 w-7 sm:h-10 sm:w-10 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
                     title="Clear Canvas"
                   >
-                    <Trash2 className="h-4 w-4 sm:h-5 sm:w-5" />
+                    <Trash2 className="h-3.5 w-3.5 sm:h-5 sm:w-5" />
                   </Button>
                 </div>
               </div>
 
-              {/* Size Slider - Mobile Only */}
-              <div className="flex sm:hidden items-center gap-2 bg-gray-100 dark:bg-gray-800 px-3 py-2 rounded-xl">
+              {/* Size Slider - Mobile to 1250px (below tools) */}
+              <div className="flex slider:hidden items-center gap-1 sm:gap-1.5 bg-gray-100 dark:bg-gray-800 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg">
                 <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">SIZE</span>
                 <Slider 
                   value={[currentWidth]} 
@@ -659,11 +756,11 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
                   step={2}
                   className="flex-1"
                 />
-                <span className="text-xs font-mono font-semibold min-w-[35px] text-gray-900 dark:text-white">{currentWidth}px</span>
+                <span className="text-xs font-mono font-semibold min-w-[28px] sm:min-w-[32px] text-gray-900 dark:text-white">{currentWidth}px</span>
               </div>
 
-              {/* Colors Grid */}
-              <div className="grid grid-cols-12 gap-1.5 sm:gap-2">
+              {/* Colors Grid - Desktop Only */}
+              <div className="hidden sm:grid grid-cols-12 gap-1.5 sm:gap-2">
                 {COLORS.map((c) => (
                   <button
                     key={c}
