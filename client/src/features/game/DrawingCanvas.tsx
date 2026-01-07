@@ -629,7 +629,7 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
               <div className="flex items-center justify-between gap-1.5 sm:gap-3">
                 
                 {/* Drawing Tools */}
-                <div className="flex items-center bg-gray-100 dark:bg-gray-800 p-0.5 sm:p-1.5 rounded-lg sm:rounded-xl">
+                <div className="flex items-center bg-gray-100 dark:bg-gray-800 p-0.5 sm:p-1.5 rounded-lg sm:rounded-xl gap-1">
                   {[
                     { id: 'brush', icon: Brush, label: 'Brush' },
                     { id: 'eraser', icon: Eraser, label: 'Eraser' },

@@ -124,9 +124,9 @@ export default function PlayerCard({
         <motion.div
           ref={mobileRef}
           className={clsx(
-            "relative flex items-center gap-2 px-2 py-2 rounded-md border no-translate-x",
+            "relative flex items-center gap-2 px-2 py-2 rounded-md border no-translate-x transition-all",
             hasGuessedCorrectly
-              ? "bg-green-500/20 dark:bg-green-500/30 border-green-500 dark:border-green-400"
+              ? "bg-green-500/40 dark:bg-green-500/50 border-green-600 dark:border-green-500 border-2"
               : "bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700"
           )}
           initial={{ opacity: 0, y: 10 }}
@@ -154,7 +154,7 @@ export default function PlayerCard({
             <p className="text-xs font-semibold truncate">
               {player.name} {isPlayerSelf && "(You)"}
             </p>
-            <p className="text-[10px] font-medium text-gray-300">
+            <p className="text-[10px] font-medium text-green-600 dark:text-green-400">
               {player.score} pts
             </p>
             <p
@@ -231,7 +231,7 @@ export default function PlayerCard({
         className={clsx(
           "relative flex items-center gap-3 px-3 py-2 rounded-lg border transition-all",
           hasGuessedCorrectly
-            ? "bg-green-500/20 dark:bg-green-500/30 border-green-500 dark:border-green-400"
+            ? "bg-green-500/40 dark:bg-green-500/50 border-green-600 dark:border-green-500 border-2"
             : isCurrentDrawer
             ? "bg-blue-50 dark:bg-blue-900/30 border-blue-400"
             : "bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700"

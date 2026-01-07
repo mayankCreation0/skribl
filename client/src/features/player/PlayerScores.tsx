@@ -31,15 +31,33 @@ const PlayerScores: React.FC = () => {
     setDisplayers(room.players);
   }
 
+  function playerGuessed(guessedPlayer: Player) {
+    // Update the player's guessed status in the local state
+    setDisplayers((prevDisplayers) =>
+      prevDisplayers.map((p) =>
+        p.playerId === guessedPlayer.playerId
+          ? { ...p, guessed: true, guessedAt: guessedPlayer.guessedAt }
+          : p
+      )
+    );
+  }
+
+  // Sync displayers with players from RoomContext when it changes
+  useEffect(() => {
+    setDisplayers(players);
+  }, [players]);
+
   useEffect(() => {
     socket.on(GameEvent.PLAYER_JOINED, addPlayer);
     socket.on(GameEvent.PLAYER_LEFT, removePlayer);
     socket.on(GameEvent.TURN_END, roundEnd);
+    socket.on(GameEvent.GUESSED, playerGuessed);
 
     return () => {
       socket.off(GameEvent.PLAYER_JOINED, addPlayer);
       socket.off(GameEvent.PLAYER_LEFT, removePlayer);
       socket.off(GameEvent.TURN_END, roundEnd);
+      socket.off(GameEvent.GUESSED, playerGuessed);
     };
   });
 
