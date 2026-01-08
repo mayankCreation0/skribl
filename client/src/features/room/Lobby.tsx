@@ -1,5 +1,5 @@
 import { Room, RoomState, Player, Settings as RoomSettings } from "../../types";
-import { socket } from "../../services/socket";
+import socketService, { socket } from "../../services/socket";
 import { GameEvent } from "../../types";
 import { GameSettingsPanel } from "../game/GameSettingsPanel";
 import { useState, useEffect } from "react";
@@ -201,7 +201,8 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
       customWordsCount: customWords.length
     });
 
-    socket.emit(GameEvent.START_GAME, {
+    socketService.connect();
+    socketService.emit(GameEvent.START_GAME, {
       words: customWords.length > 0 ? customWords : undefined,
     });
   };
@@ -218,7 +219,8 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
     }
 
     // Emit leave room event
-    socket.emit(GameEvent.LEAVE_ROOM);
+    socketService.connect();
+    socketService.emit(GameEvent.LEAVE_ROOM);
     console.log("📤 Emitted LEAVE_ROOM event");
 
     // Navigate away after a short delay to allow server to process

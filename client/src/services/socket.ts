@@ -11,12 +11,15 @@ const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:8000'
 class SocketService {
   private socket: Socket | null = null
   private reconnectTimer: NodeJS.Timeout | null = null
-  private messageQueue: Array<{ event: string; data: unknown }> = []
+  private messageQueue: Array<{ event: string; args: unknown[] }> = []
   private readonly MAX_RECONNECT_ATTEMPTS = 5
   private readonly RECONNECT_DELAY = 2000
   private isInitialized = false
   private isOnline = navigator.onLine
   private networkListenersSetup = false
+  private timeSyncTimer: NodeJS.Timeout | null = null
+  private serverTimeOffsetMs = 0
+  private bestRttMs: number | null = null
 
   /**
    * Initialize socket connection with proper configuration
@@ -105,6 +108,7 @@ class SocketService {
 
     this.socket.on('connect', () => {
       console.log('✅ Socket connected:', this.socket?.id)
+      this.startTimeSync()
       
       // Show reconnection success if we were offline
       if (this.messageQueue.length > 0) {
@@ -119,6 +123,7 @@ class SocketService {
 
     this.socket.on('disconnect', (reason) => {
       console.log('❌ Socket disconnected:', reason)
+      this.stopTimeSync()
       
       // If server disconnected us, attempt manual reconnection
       if (reason === 'io server disconnect') {
@@ -174,7 +179,8 @@ class SocketService {
     while (this.messageQueue.length > 0) {
       const message = this.messageQueue.shift()
       if (message) {
-        this.socket.emit(message.event, message.data)
+        // @ts-expect-error - socket.io supports variadic args
+        this.socket.emit(message.event, ...message.args)
       }
     }
   }
@@ -223,17 +229,18 @@ class SocketService {
   /**
    * Emit event with automatic queueing if disconnected
    */
-  emit(event: string, data?: unknown) {
+  emit(event: string, ...args: unknown[]) {
     if (!this.socket) {
       console.warn('Socket not initialized. Call initialize() first.')
       return
     }
 
     if (this.socket.connected) {
-      this.socket.emit(event, data)
+      // @ts-expect-error - socket.io supports variadic args
+      this.socket.emit(event, ...args)
     } else {
       // Queue message for later when reconnected
-      this.messageQueue.push({ event, data })
+      this.messageQueue.push({ event, args })
       console.warn(`Socket not connected. Message queued: ${event}`)
     }
   }
@@ -301,6 +308,7 @@ class SocketService {
    */
   destroy() {
     this.disconnect()
+    this.stopTimeSync()
     
     if (this.socket) {
       this.socket.removeAllListeners()
@@ -318,6 +326,63 @@ class SocketService {
     this.isInitialized = false
     
     console.log('🧹 Socket service destroyed')
+  }
+
+  /**
+   * Estimate server time offset using a simple RTT/2 approach.
+   * This lets UI timers render from server-authoritative timestamps.
+   */
+  private syncTimeOnce() {
+    if (!this.socket?.connected) return
+    const clientSentAt = Date.now()
+
+    // socket.io ack: server replies with its current Date.now()
+    this.socket.emit('time_sync', clientSentAt, (serverNowMs: number) => {
+      const clientReceivedAt = Date.now()
+      const rtt = clientReceivedAt - clientSentAt
+      const estimatedClientAtServerNow = clientSentAt + rtt / 2
+      const offset = serverNowMs - estimatedClientAtServerNow
+
+      // Use the best (lowest RTT) sample to minimize error.
+      // This significantly reduces per-client skew on poor networks.
+      if (this.bestRttMs === null || rtt < this.bestRttMs) {
+        this.bestRttMs = rtt
+        this.serverTimeOffsetMs = offset
+        return
+      }
+
+      // Otherwise, apply a tiny smoothing to avoid sudden jumps.
+      const alpha = 0.1
+      this.serverTimeOffsetMs = this.serverTimeOffsetMs * (1 - alpha) + offset * alpha
+    })
+  }
+
+  private startTimeSync() {
+    if (this.timeSyncTimer) return
+    // Burst sync on connect to converge quickly
+    this.bestRttMs = null
+    for (let i = 0; i < 5; i++) {
+      setTimeout(() => this.syncTimeOnce(), i * 200)
+    }
+
+    // Refresh periodically to handle network changes
+    this.timeSyncTimer = setInterval(() => {
+      // reset best RTT window occasionally
+      this.bestRttMs = null
+      this.syncTimeOnce()
+    }, 10000)
+  }
+
+  private stopTimeSync() {
+    if (this.timeSyncTimer) {
+      clearInterval(this.timeSyncTimer)
+      this.timeSyncTimer = null
+    }
+    this.bestRttMs = null
+  }
+
+  getServerNowMs(): number {
+    return Date.now() + this.serverTimeOffsetMs
   }
 }
 

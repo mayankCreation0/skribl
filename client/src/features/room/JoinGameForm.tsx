@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from "react";
-import { socket } from "../../services/socket";
+import socketService, { socket } from "../../services/socket";
 import { GameEvent, Languages, PlayerData } from "../../types";
 import { Button } from "../../components/ui/button";
 import AvatarSelector from "../../components/common/AvatarSelector";
@@ -90,9 +90,9 @@ export default function JoinGameForm() {
 
     console.log('🚀 Executing auto-join for room:', roomIdToJoin);
 
-    if (!socket.connected) socket.connect();
-
-    socket.emit(
+    // Robust: always request a connection, then emit via socketService (queued until connected)
+    socketService.connect();
+    socketService.emit(
       GameEvent.JOIN_ROOM,
       { name: profile.name, appearance: profile.appearance },
       languageValue,
@@ -121,20 +121,9 @@ export default function JoinGameForm() {
         if (savedProfile?.name) {
           autoJoinAttempted.current = true; // Mark as attempted BEFORE calling
           console.log('🎯 Auto-joining room (first time):', urlRoomId);
-          
-          // Wait for socket to be ready if not connected
-          if (socket.connected) {
-            handleAutoJoin(urlRoomId);
-          } else {
-            // Wait for connection then join
-            const connectionTimer = setTimeout(() => {
-              if (socket.connected) {
-                handleAutoJoin(urlRoomId);
-              }
-            }, 500);
-            
-            return () => clearTimeout(connectionTimer);
-          }
+
+          // Robust: no timing assumptions; SocketService will queue JOIN_ROOM until connected.
+          handleAutoJoin(urlRoomId);
         }
       } else {
         setError('Invalid room code in URL');
@@ -187,24 +176,9 @@ export default function JoinGameForm() {
     };
     
     savePlayerProfile(profileData, getPlayerToken());
-
-    if (!socket.connected) {
-      console.log("Socket not connected, connecting...");
-      socket.connect();
-      
-      // Wait for connection before emitting
-      const connectionTimeout = setTimeout(() => {
-        setError("Connection timeout. Please try again.");
-        setIsConnecting(false);
-      }, 10000);
-      
-      socket.once("connect", () => {
-        clearTimeout(connectionTimeout);
-        emitJoinRoom(isPrivate, customRoomId);
-      });
-    } else {
-      emitJoinRoom(isPrivate, customRoomId);
-    }
+    // Robust: request connection and emit immediately (SocketService queues until connected)
+    socketService.connect();
+    emitJoinRoom(isPrivate, customRoomId);
   };
 
   const emitJoinRoom = (isPrivate: boolean, customRoomId?: string) => {
@@ -242,7 +216,7 @@ export default function JoinGameForm() {
       console.error("JOIN_ROOM timeout - no response from server");
       setError("Server did not respond. Please try again.");
       setIsConnecting(false);
-    }, 15000);
+    }, 25000);
 
     // Clear timeout when we get a response
     socket.once(GameEvent.JOINED_ROOM, () => {
@@ -252,7 +226,7 @@ export default function JoinGameForm() {
       clearTimeout(responseTimeout);
     });
 
-    socket.emit(
+    socketService.emit(
       GameEvent.JOIN_ROOM,
       { ...playerData, appearance: [avatarId, 0, 0] as [number, number, number] },
       languageValue,
@@ -303,37 +277,8 @@ export default function JoinGameForm() {
       languageValue = Languages.en; // Default to English
     }
 
-    // Emit join room event with the room code
-    if (!socket.connected) {
-      console.log("Socket not connected, connecting...");
-      socket.connect();
-      
-      const connectionTimeout = setTimeout(() => {
-        setError("Connection timeout. Please try again.");
-        setIsConnecting(false);
-      }, 10000);
-      
-      socket.once("connect", () => {
-        clearTimeout(connectionTimeout);
-        console.log("Emitting JOIN_ROOM with code:", code.toLowerCase());
-        socket.emit(
-          GameEvent.JOIN_ROOM,
-          { ...playerData, appearance: [avatarId, 0, 0] as [number, number, number] },
-          languageValue,
-          code.toLowerCase(), // Pass the room code
-          false // Not creating a private room, joining an existing one
-        );
-      });
-    } else {
-      console.log("Emitting JOIN_ROOM with code:", code.toLowerCase());
-      socket.emit(
-        GameEvent.JOIN_ROOM,
-        { ...playerData, appearance: [avatarId, 0, 0] as [number, number, number] },
-        languageValue,
-        code.toLowerCase(), // Pass the room code
-        false // Not creating a private room, joining an existing one
-      );
-    }
+    // Reuse the same join pipeline (timeouts, loading state, etc)
+    handleJoin(false, code.toLowerCase());
   };
 
   return (

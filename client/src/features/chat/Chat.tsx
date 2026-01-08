@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { socket } from "../../services/socket";
+import socketService, { socket } from "../../services/socket";
 import { GameEvent } from "../../types";
 import { SendIcon } from "lucide-react";
 import { Button } from "../../components/ui/button";
@@ -20,7 +20,8 @@ const Chat = () => {
 
   const handleSend = () => {
     if (message.trim()) {
-      socket.emit(GameEvent.GUESS, { guess: message });
+      socketService.connect();
+      socketService.emit(GameEvent.GUESS, { guess: message });
       setMessage("");
     }
   };

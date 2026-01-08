@@ -42,13 +42,29 @@ export interface Player extends PlayerData {
 
 export interface GameState {
   currentRound: number;
-  drawingData: string[];
+  // Persisted draw events / operations for rehydrating canvas on mid-game join/reconnect.
+  // NOTE: Actual payloads vary (draw_batch, dot, fill snapshot, undo/redo snapshot, etc).
+  drawingData: any[];
   guessedWords: string[];
   word: string;
   currentPlayer: number;
   hintLetters: GuessedLetters[];
   roomState: RoomState;
   timerStartedAt: Date;
+  /**
+   * Server-authoritative end timestamp for the current phase (epoch ms).
+   * Clients should render countdown from this value using server-time sync.
+   */
+  phaseEndsAtMs?: number;
+  /**
+   * Total duration (seconds) for the current phase (useful for progress bars).
+   */
+  phaseDurationSec?: number;
+  /**
+   * Word options offered to the current chooser during CHOOSING_WORD.
+   * Persisted so reconnecting chooser can still see the options.
+   */
+  wordChoices?: string[];
   isRoundEnding?: boolean; // Flag to prevent multiple simultaneous round endings
 }
 

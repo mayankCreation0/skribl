@@ -1,6 +1,6 @@
 import { Server, Socket } from "socket.io";
 import { getRoomFromSocket } from "../game/gameController";
-import { GameEvent, Languages, PlayerData, Settings, RoomState } from "../types";
+import { GameEvent, Languages, PlayerData, Settings, RoomState, RounEndReason } from "../types";
 import {
   endGame,
   endRound,
@@ -14,6 +14,7 @@ import {
   startGame,
   wordSelected,
   clearAllRoomTimers,
+  scheduleDrawDataSave,
 } from "../game/roomController";
 import { logger } from "../config/logger";
 import { config } from "../config/env";
@@ -138,6 +139,17 @@ setInterval(() => {
 
 export function setupSocket(io: Server) {
   io.on(GameEvent.CONNECT, async (socket: Socket) => {
+    // TIME SYNC (server authoritative clock)
+    socket.on("time_sync", (clientSentAt: number, cb?: (serverNowMs: number) => void) => {
+      try {
+        if (typeof cb === "function") {
+          cb(Date.now());
+        }
+      } catch (error) {
+        logger.error("Error in time_sync", { socketId: socket.id, error });
+      }
+    });
+
     const clientIP = socket.handshake.address;
     const auth = socket.handshake.auth as { playerToken?: string };
     
@@ -446,16 +458,35 @@ export function setupSocket(io: Server) {
         // Handle batched drawing data more efficiently
         if (dataToSend?.type === 'draw_batch' && dataToSend?.data?.batch) {
           // Batch contains multiple draw points - broadcast as a single payload
-          socket.to(roomId).emit(GameEvent.DRAW_DATA, {
+          const payload = {
             type: 'draw_batch',
             batch: dataToSend.data.batch,
-          });
+          };
+          socket.to(roomId).emit(GameEvent.DRAW_DATA, payload);
+
+          // Persist for reconnect/mid-game join rehydration
+          if (room && room.gameState.currentRound !== 0) {
+            room.gameState.drawingData.push(payload);
+            scheduleDrawDataSave(room.roomId, room);
+          }
         } else if (dataToSend?.type === 'fill' || dataToSend?.type === 'undo' || dataToSend?.type === 'redo') {
           // Special operations - broadcast with type preserved
           socket.to(roomId).emit(GameEvent.DRAW_DATA, dataToSend);
+
+          // Persist for reconnect/mid-game join rehydration
+          if (room && room.gameState.currentRound !== 0) {
+            room.gameState.drawingData.push(dataToSend);
+            scheduleDrawDataSave(room.roomId, room);
+          }
         } else {
           // Single draw point - backward compatibility
           socket.to(roomId).emit(GameEvent.DRAW_DATA, dataToSend);
+
+          // Persist for reconnect/mid-game join rehydration
+          if (room && room.gameState.currentRound !== 0) {
+            room.gameState.drawingData.push(dataToSend);
+            scheduleDrawDataSave(room.roomId, room);
+          }
         }
       } catch (error) {
         logger.error("Error in DRAW event", { socketId: socket.id, error });
@@ -764,9 +795,40 @@ export function setupSocket(io: Server) {
                 if (playerIndex !== -1) {
                   const removedPlayer = currentRoom.players[playerIndex];
                   const wasHost = currentRoom.creator === playerIdToRemove;
+
+                  // If the disconnected player is currently the chooser/drawer, fix game flow BEFORE removal
+                  const isGameInProgress = currentRoom.gameState.currentRound !== 0;
+                  const isCurrentTurnPlayer =
+                    currentRoom.players[currentRoom.gameState.currentPlayer]?.playerId === playerIdToRemove;
+
+                  if (isGameInProgress && isCurrentTurnPlayer) {
+                    // If drawing is in progress, end the round immediately (drawer never returned).
+                    // If still choosing a word, restart word selection for the next player.
+                    if (currentRoom.gameState.roomState === RoomState.DRAWING) {
+                      await endRound(currentRoom.roomId, io, RounEndReason.LEFT);
+                      // Reload updated room state after endRound
+                      currentRoom = await getRedisRoom(currentRoom.roomId);
+                      if (!currentRoom) return;
+                    } else if (currentRoom.gameState.roomState === RoomState.CHOOSING_WORD) {
+                      // Stop the word-selection timeout and re-run nextRound for the new chooser after removal.
+                      const { clearTimers, nextRound } = await import("../game/roomController");
+                      clearTimers(currentRoom.roomId);
+                      // We'll call nextRound after we remove the player and fix indices.
+                    }
+                  }
                   
                   // Remove player from room
                   currentRoom.players.splice(playerIndex, 1);
+
+                  // Keep currentPlayer index valid after removal (prevents wrong chooser/drawer names).
+                  if (currentRoom.players.length > 0) {
+                    if (playerIndex < currentRoom.gameState.currentPlayer) {
+                      currentRoom.gameState.currentPlayer -= 1;
+                    }
+                    if (currentRoom.gameState.currentPlayer >= currentRoom.players.length) {
+                      currentRoom.gameState.currentPlayer = 0;
+                    }
+                  }
                   
                   // If removed player was host, transfer host immediately BEFORE saving to Redis
                   if (wasHost && currentRoom.isPrivate && currentRoom.players.length > 0) {
@@ -792,6 +854,20 @@ export function setupSocket(io: Server) {
                   // If game is in progress (currentRound >= 1), let it continue even with 1 player!
                   
                   await setRedisRoom(currentRoom.roomId, currentRoom);
+
+                  // If the room was stuck in CHOOSING_WORD because the chooser never returned, restart selection now.
+                  if (
+                    currentRoom.gameState.currentRound !== 0 &&
+                    currentRoom.gameState.roomState === RoomState.CHOOSING_WORD &&
+                    currentRoom.gameState.word === "" &&
+                    currentRoom.players.length > 0
+                  ) {
+                    const { nextRound } = await import("../game/roomController");
+                    await nextRound(currentRoom.roomId, io);
+                    // reload the room state since nextRound updates timerStartedAt
+                    const refreshed = await getRedisRoom(currentRoom.roomId);
+                    if (refreshed) currentRoom = refreshed;
+                  }
                   
                   logger.info("Emitting PLAYER_LEFT event", {
                     playerName: removedPlayer.name,

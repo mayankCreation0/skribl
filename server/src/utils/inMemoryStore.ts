@@ -95,6 +95,7 @@ export async function getInMemoryPublicRoom(
 ): Promise<Room | null> {
   try {
     const now = Date.now();
+    let bestRoom: Room | null = null;
     
     for (const [key, entry] of roomStore.entries()) {
       // Skip expired rooms
@@ -108,14 +109,22 @@ export async function getInMemoryPublicRoom(
       // Check if room has space and matches language
       if (
         room.players.length < room.settings.players &&
-        room.settings.language === language &&
-        room.gameState.currentRound === 0
+        room.settings.language === language
       ) {
-        return room;
+        // Prefer lobby rooms (not started), but allow in-progress rooms too.
+        if (!bestRoom) {
+          bestRoom = room;
+          continue;
+        }
+        const bestNotStarted = bestRoom.gameState.currentRound === 0;
+        const candidateNotStarted = room.gameState.currentRound === 0;
+        if (!bestNotStarted && candidateNotStarted) {
+          bestRoom = room;
+        }
       }
     }
     
-    return null;
+    return bestRoom;
   } catch (error) {
     logger.error("Error finding public room in memory:", { language, error });
     return null;

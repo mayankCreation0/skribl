@@ -55,7 +55,9 @@ export async function generateEmptyRoom(
 
   const room: Room = {
     roomId,
-    creator: isPrivate ? socket.id : null,
+    // Public rooms should also have a host/creator (matches private room behavior).
+    // This enables manual start + host transfer for public rooms as well.
+    creator: socket.id,
     players: [],
     gameState: {
       currentRound: 0,

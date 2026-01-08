@@ -78,14 +78,7 @@ export async function checkAndTransferHost(
     return;
   }
 
-  // Only transfer if room is private (public rooms don't have permanent hosts)
-  if (!room.isPrivate) {
-    room.creator = null;
-    await setRedisRoom(room.roomId, room);
-    return;
-  }
-
-  // Transfer to next eligible player
+  // Transfer to next eligible player (private and public rooms).
   await transferHost(room, io, disconnectedPlayerId);
 }
 

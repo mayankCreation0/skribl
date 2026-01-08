@@ -15,9 +15,11 @@ import PlayerVoiceControls from "../voice/PlayerVoiceControls";
 export default function PlayerCard({
   player,
   index,
+  isReconnecting = false,
 }: {
   player: Player;
   index: number;
+  isReconnecting?: boolean;
 }) {
   const { currentPlayer, mutePlayer, mutedPlayers, removeMute, players } =
     useRoom();
@@ -125,6 +127,7 @@ export default function PlayerCard({
           ref={mobileRef}
           className={clsx(
             "relative flex items-center gap-2 px-2 py-2 rounded-md border no-translate-x transition-all",
+            isReconnecting && "opacity-70 border-orange-500/60",
             hasGuessedCorrectly
               ? "bg-green-500/40 dark:bg-green-500/50 border-green-600 dark:border-green-500 border-2"
               : "bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700"
@@ -154,6 +157,11 @@ export default function PlayerCard({
             <p className="text-xs font-semibold truncate">
               {player.name} {isPlayerSelf && "(You)"}
             </p>
+            {isReconnecting && (
+              <p className="text-[10px] font-semibold text-orange-600 dark:text-orange-400 animate-pulse">
+                Reconnecting...
+              </p>
+            )}
             <p className="text-[10px] font-medium text-green-600 dark:text-green-400">
               {player.score} pts
             </p>
@@ -230,6 +238,7 @@ export default function PlayerCard({
       <motion.div
         className={clsx(
           "relative flex items-center gap-3 px-3 py-2 rounded-lg border transition-all",
+          isReconnecting && "opacity-70 border-orange-500/60",
           hasGuessedCorrectly
             ? "bg-green-500/40 dark:bg-green-500/50 border-green-600 dark:border-green-500 border-2"
             : isCurrentDrawer
@@ -262,6 +271,11 @@ export default function PlayerCard({
           <p className="font-semibold text-sm truncate text-gray-900 dark:text-white">
             {player.name} {isPlayerSelf && "(You)"}
           </p>
+          {isReconnecting && (
+            <p className="text-[11px] font-semibold text-orange-600 dark:text-orange-400 animate-pulse">
+              Reconnecting...
+            </p>
+          )}
           <p
             className={clsx(
               "text-[11px] font-medium",

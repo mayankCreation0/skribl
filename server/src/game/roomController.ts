@@ -142,8 +142,13 @@ export async function endRound(
     reason,
     time: END_ROUND_TIME,
   });
-  room.gameState.word = "";
-  room.gameState.roomState = RoomState.CHOOSING_WORD;
+
+  // Persist an explicit intermission phase so reconnecting / late-joining players
+  // see the same "word reveal" screen and timer, rather than jumping into CHOOSING_WORD.
+  room.gameState.roomState = RoomState.GUESSED;
+  room.gameState.timerStartedAt = new Date();
+  room.gameState.phaseDurationSec = END_ROUND_TIME;
+  room.gameState.phaseEndsAtMs = Date.now() + END_ROUND_TIME * 1000;
   await setRedisRoom(roomId, room);
 
   // Continue the game even with 1 player - no player count check!
@@ -223,6 +228,14 @@ export async function nextRound(roomId: string, io: Server) {
   // Continue the game even with 1 player - no player count validation!
   // The game will continue regardless of how many players remain
 
+  // Transition into CHOOSING_WORD phase (CRITICAL for mid-join/reconnect correctness).
+  // Without persisting this, a rejoining client can get stuck seeing the intermission (GUESSED)
+  // overlay even though the server is already sending CHOOSE_WORD/CHOOSING_WORD events.
+  room.gameState.roomState = RoomState.CHOOSING_WORD;
+
+  // Clear previous word revealed during intermission before starting CHOOSE_WORD
+  room.gameState.word = "";
+
   // Set the current player
   const currentPlayer = room.players[room.gameState.currentPlayer];
   if (!currentPlayer) return;
@@ -250,10 +263,24 @@ export async function nextRound(roomId: string, io: Server) {
     time: WORDCHOOSE_TIME
   });
 
+  // Start server-authoritative CHOOSE_WORD phase.
+  // We persist both the offered words and a single "phase ends at" timestamp so
+  // reconnecting players (especially the chooser) can resync perfectly.
+  room.gameState.timerStartedAt = new Date(); // kept for backwards compatibility / metrics
+  room.gameState.wordChoices = words;
+  room.gameState.phaseDurationSec = WORDCHOOSE_TIME;
+  room.gameState.phaseEndsAtMs = Date.now() + WORDCHOOSE_TIME * 1000;
+  await setRedisRoom(room.roomId, room);
+
   // Send words to current player
   io.to(currentPlayer.playerId).emit(GameEvent.CHOOSE_WORD, {
     words,
+    // New authoritative timer fields
+    phaseDurationSec: WORDCHOOSE_TIME,
+    phaseEndsAtMs: room.gameState.phaseEndsAtMs,
+    // Backwards-compat fields (will be removed after client migration)
     time: WORDCHOOSE_TIME,
+    timerStartedAtMs: room.gameState.timerStartedAt.getTime(),
   });
 
   logger.info("Emitting CHOOSING_WORD to other players", {
@@ -265,10 +292,15 @@ export async function nextRound(roomId: string, io: Server) {
   // Send choosing word event to other players in the room
   io.to(room.roomId)
     .except(currentPlayer.playerId)
-    .emit(GameEvent.CHOOSING_WORD, { currentPlayer, time: WORDCHOOSE_TIME });
-
-  room.gameState.timerStartedAt = new Date();
-  await setRedisRoom(room.roomId, room);
+    .emit(GameEvent.CHOOSING_WORD, { 
+      currentPlayer, 
+      // New authoritative timer fields
+      phaseDurationSec: WORDCHOOSE_TIME,
+      phaseEndsAtMs: room.gameState.phaseEndsAtMs,
+      // Backwards-compat fields (will be removed after client migration)
+      time: WORDCHOOSE_TIME,
+      timerStartedAtMs: room.gameState.timerStartedAt.getTime(),
+    });
 
   const timeOut = setTimeout(async () => {
     const room = await getRedisRoom(roomId);
@@ -299,6 +331,10 @@ export async function wordSelected(roomId: string, word: string, io: Server) {
   room.gameState.word = word.toLowerCase().trim();
   room.gameState.roomState = RoomState.DRAWING;
   room.gameState.timerStartedAt = new Date();
+  // Start server-authoritative DRAWING phase timer
+  room.gameState.wordChoices = [];
+  room.gameState.phaseDurationSec = room.settings.drawTime;
+  room.gameState.phaseEndsAtMs = Date.now() + room.settings.drawTime * 1000;
   await setRedisRoom(room.roomId, room);
 
   const player = room.players[room.gameState.currentPlayer];
@@ -317,14 +353,24 @@ export async function wordSelected(roomId: string, word: string, io: Server) {
   // Send the selected word to the drawer (send original casing for display)
   io.to(player.playerId).emit(GameEvent.WORD_CHOSEN, {
     word: word, // Send original word with proper casing to drawer
+    // New authoritative timer fields
+    phaseDurationSec: room.settings.drawTime,
+    phaseEndsAtMs: room.gameState.phaseEndsAtMs,
+    // Backwards-compat fields (will be removed after client migration)
     time: room.settings.drawTime,
+    timerStartedAtMs: room.gameState.timerStartedAt.getTime(),
   });
 
   // convert the word into array of letter lengths (use normalized word)
   const words_lens = convertToUnderscores(room.gameState.word);
   io.to(room.roomId).except(player.playerId).emit(GameEvent.GUESS_WORD_CHOSEN, {
     word: words_lens,
+    // New authoritative timer fields
+    phaseDurationSec: room.settings.drawTime,
+    phaseEndsAtMs: room.gameState.phaseEndsAtMs,
+    // Backwards-compat fields (will be removed after client migration)
     time: room.settings.drawTime,
+    timerStartedAtMs: room.gameState.timerStartedAt.getTime(),
   });
 
   const timeOut = setTimeout(async () => {
@@ -407,34 +453,11 @@ export async function endGame(roomId: string, io: Server) {
   // Track metrics
   GameMetrics.trackGameEnded(0); // We could track actual duration if needed
 
-  // CRITICAL FIX: Only auto-start for public rooms if there are 2+ players
-  // This prevents games from auto-starting when only 1 player remains after others leave
-  if (!room.isPrivate && room.players.length >= 2) {
-    const timeOut = setTimeout(async () => {
-      // Re-check player count before starting (in case players left during the delay)
-      const updatedRoom = await getRedisRoom(roomId);
-      if (updatedRoom && updatedRoom.players.length >= 2 && updatedRoom.gameState.currentRound === 0) {
-        await startGame(updatedRoom, io);
-      } else {
-        logger.info("Skipping auto-start: insufficient players or game already started", {
-          roomId,
-          playerCount: updatedRoom?.players.length || 0,
-          currentRound: updatedRoom?.gameState.currentRound || -1
-        });
-      }
-    }, WINNER_SHOW_TIME * 1000);
-    startGameTimers.set(roomId, timeOut);
-  } else {
-    // Clear any existing auto-start timer if we're not starting a new game
-    if (startGameTimers.has(roomId)) {
-      clearTimeout(startGameTimers.get(roomId));
-      startGameTimers.delete(roomId);
-      logger.info("Cleared auto-start timer: insufficient players or private room", {
-        roomId,
-        playerCount: room.players.length,
-        isPrivate: room.isPrivate
-      });
-    }
+  // Public + private rooms now rely on the host to start the next game.
+  // Ensure we don't have any leftover auto-start timers.
+  if (startGameTimers.has(roomId)) {
+    clearTimeout(startGameTimers.get(roomId));
+    startGameTimers.delete(roomId);
   }
 }
 
@@ -464,7 +487,7 @@ export const handleNewRoom = async (
 };
 
 // Schedule periodic save of drawing data
-function scheduleDrawDataSave(roomId: string, room: Room) {
+export function scheduleDrawDataSave(roomId: string, room: Room) {
   // Clear existing timer if any
   if (roomDrawSaveTimers.has(roomId)) {
     clearTimeout(roomDrawSaveTimers.get(roomId)!);
@@ -555,9 +578,22 @@ export const handlePlayerLeft = async (socket: Socket, io: Server) => {
   }
 
   // Transfer host if the leaving player was host (BEFORE saving to Redis)
-  if (wasHost && room.isPrivate && room.players.length > 0) {
+  if (wasHost && room.players.length > 0) {
     const { transferHost } = await import("../utils/hostTransfer");
     await transferHost(room, io, player.playerId);
+  }
+
+  // If game is already running and only 1 player remains, end the game and show winners/leaderboard.
+  // This applies to BOTH private and public rooms.
+  if (room.players.length === 1 && room.gameState.currentRound >= 1) {
+    await setRedisRoom(room.roomId, room);
+
+    // Optional: still notify others that the player left (the remaining player will receive it).
+    io.to(room.roomId).emit(GameEvent.PLAYER_LEFT, player);
+    io.to(room.roomId).emit(GameEvent.JOINED_ROOM, room);
+
+    await endGame(room.roomId, io);
+    return;
   }
 
   // If only 1 player remains in LOBBY (not started), clear auto-start timers
@@ -668,6 +704,13 @@ export async function handleNewPlayerJoin(
     return handleNewRoom(io, socket, playerData, language, false);
   }
 
+  // Ensure public rooms also have a host/creator.
+  // (Legacy compatibility: older public rooms were created with creator = null.)
+  if (room.creator == null) {
+    room.creator = room.players[0]?.playerId ?? socket.id;
+    await setRedisRoom(room.roomId, room);
+  }
+
   // CRITICAL FIX: Join socket to room IMMEDIATELY after validation
   // This ensures the socket is in the room before ANY operations or broadcasts
   // Leave all other rooms first to prevent cross-room event contamination
@@ -706,12 +749,14 @@ export async function handleNewPlayerJoin(
   // Check if player with same token already exists (reliable reconnection detection)
   // Fallback to name matching if no token (legacy support)
   let existingPlayerIndex = -1;
+  let matchedByToken = false;
   
   if (playerToken) {
     // Primary: Match by playerToken (most reliable)
     existingPlayerIndex = room.players.findIndex(
       (p) => p.playerToken === playerToken
     );
+    matchedByToken = existingPlayerIndex !== -1;
     logger.info("Checking for existing player by token", {
       roomId: room.roomId,
       playerToken,
@@ -734,7 +779,7 @@ export async function handleNewPlayerJoin(
   
   let wasHost = false;
   let isReconnection = false;
-  let newPlayer: Player; // Declare player outside if/else blocks
+  let newPlayer: Player; // may be set to existing player on reconnection
   let oldSocketId: string | undefined; // Store old socket ID for logging
   
   if (existingPlayerIndex !== -1) {
@@ -743,10 +788,9 @@ export async function handleNewPlayerJoin(
     oldSocketId = existingPlayer.playerId; // Save for later logging
     
     // Check if this is a reconnection (same player, different socket)
-    // vs. a name collision (different player, same name)
-    // If we matched by token, it's ALWAYS a reconnection
-    if (playerToken && existingPlayer.playerToken === playerToken) {
-      // Token match = definitive reconnection
+    // vs. a name collision (different player, same name).
+    // If we matched by token, it's ALWAYS a reconnection.
+    if (matchedByToken && playerToken && existingPlayer.playerToken === playerToken) {
       isReconnection = true;
       logger.info("Reconnection detected via playerToken match", {
         roomId: room.roomId,
@@ -773,63 +817,34 @@ export async function handleNewPlayerJoin(
         hasToken: !!playerToken
       });
     }
-    
-    // If they were the current drawer, end the round
-    const currentPlayer = room.players[room.gameState.currentPlayer];
-    if (currentPlayer && currentPlayer.playerId === existingPlayer.playerId) {
-      logger.info("Rejoining player was current drawer - ending round", {
-        roomId: room.roomId,
-      });
-      await endRound(room.roomId, io, RounEndReason.LEFT);
-    }
-    
-    // Preserve score if reconnecting
-    const preservedScore = isReconnection ? existingPlayer.score : 0;
-    
-    // Remove old player instance
-    room.players.splice(existingPlayerIndex, 1);
-    
-    // If they were host AND room is private, handle host logic
-    if (wasHost && room.isPrivate) {
-      if (room.players.length > 0 && !isReconnection) {
-        // Only transfer host if NOT a reconnection
-        const { transferHost } = await import("../utils/hostTransfer");
-        await transferHost(room, io, existingPlayer.playerId);
-        logger.info("Host transferred after player left", {
-          roomId: room.roomId,
-          oldHost: existingPlayer.playerId,
-        });
-      } else {
-        // Reconnection or sole player - keep/update host
-        room.creator = socket.id;
-        logger.info("Host updated for reconnection", {
-          roomId: room.roomId,
-          oldSocketId: existingPlayer.playerId,
-          newSocketId: socket.id,
-        });
-      }
-    }
-    
-    // Update room after removal
-    await setRedisRoom(roomId, room);
-    
-    // Only emit PLAYER_LEFT if this is NOT a reconnection
-    if (!isReconnection) {
-      io.to(room.roomId).emit(GameEvent.PLAYER_LEFT, existingPlayer);
-    }
-    
-    // Create new player with preserved score
-    newPlayer = {
-      ...playerData,
-      score: preservedScore,
-      playerId: socket.id,
-      playerToken: playerToken, // Store token for future reconnection detection
-      guessed: false,
-      guessedAt: null,
-      lastSeenAt: new Date(), // Track activity for reconnection timeout
-    };
 
-    room.players.push(newPlayer);
+    // If this is NOT a reconnection, treat it as a name collision and reject.
+    // The old behavior removed the existing player, which could break an active game.
+    if (!isReconnection) {
+      socket.emit("error", "Name already taken in this room. Please choose a different name.");
+      return;
+    }
+    
+    // Reconnection: update the existing player IN PLACE to preserve turn order.
+    // Reordering the players array mid-game can corrupt `gameState.currentPlayer` indexing and freeze the game.
+    room.players[existingPlayerIndex] = {
+      ...existingPlayer,
+      ...playerData,
+      playerId: socket.id,
+      playerToken: playerToken || existingPlayer.playerToken,
+      lastSeenAt: new Date(),
+    };
+    newPlayer = room.players[existingPlayerIndex];
+
+    // If they were host, update creator to the new socket id (private OR public).
+    if (room.creator === oldSocketId) {
+      room.creator = socket.id;
+      logger.info("Host updated for reconnection", {
+        roomId: room.roomId,
+        oldSocketId,
+        newSocketId: socket.id,
+      });
+    }
   } else {
     // New player joining
     newPlayer = {
@@ -885,14 +900,8 @@ export async function handleNewPlayerJoin(
   // Track metrics
   GameMetrics.trackPlayerJoined();
 
-  if (
-    !room.isPrivate &&
-    room.players.length >= 2 &&
-    !startGameTimers.has(roomId) &&
-    room.gameState.currentRound === 0
-  ) {
-    await startGame(room, io);
-  }
+  // Public rooms now behave like private rooms: host manually starts the game.
+  // (Previously public rooms auto-started when >=2 players joined.)
 
   if (room.gameState.roomState != RoomState.NOT_STARTED) {
     handleInBetweenJoin(roomId, socket, io);
@@ -909,28 +918,72 @@ export async function handleInBetweenJoin(
   socket.join(roomId);
   (socket as any).currentRoomId = roomId; // Optional: for debugging
 
-  // subtract now from timerStartedAt
-  const now = new Date();
-  const timeElapsed =
-    now.getTime() - new Date(room.gameState.timerStartedAt).getTime();
-  const timeLeft =
-    (room.gameState.roomState === RoomState.CHOOSING_WORD
+  const nowMs = Date.now();
+
+  // Prefer server-authoritative phaseEndsAtMs. Fall back to timerStartedAt if missing.
+  const fallbackDurationSec =
+    room.gameState.roomState === RoomState.CHOOSING_WORD
       ? WORDCHOOSE_TIME
-      : room.settings.drawTime) *
-      1000 -
-    timeElapsed;
-  if (timeLeft < 0) return;
-  const time = Math.round(timeLeft / 1000);
+      : room.gameState.roomState === RoomState.GUESSED
+        ? END_ROUND_TIME
+        : room.settings.drawTime;
+  const fallbackStartMs = new Date(room.gameState.timerStartedAt).getTime();
+  const phaseEndsAtMs =
+    typeof room.gameState.phaseEndsAtMs === "number"
+      ? room.gameState.phaseEndsAtMs
+      : fallbackStartMs + fallbackDurationSec * 1000;
+  const phaseDurationSec =
+    typeof room.gameState.phaseDurationSec === "number"
+      ? room.gameState.phaseDurationSec
+      : fallbackDurationSec;
+
+  const msLeft = phaseEndsAtMs - nowMs;
+
+  // If chooser phase already ended but the word wasn't selected (e.g. chooser disconnected),
+  // force a server-side auto-pick now so everyone stays in sync.
+  if (
+    msLeft <= 0 &&
+    room.gameState.roomState === RoomState.CHOOSING_WORD &&
+    room.gameState.word === ""
+  ) {
+    const choices = Array.isArray(room.gameState.wordChoices)
+      ? room.gameState.wordChoices
+      : [];
+    if (choices.length > 0) {
+      const randomWord = choices[Math.floor(Math.random() * choices.length)];
+      await wordSelected(roomId, randomWord, io);
+    }
+  }
+
+  // Re-load room in case we auto-picked and transitioned to DRAWING above
+  const refreshedRoom = await getRedisRoom(roomId);
+  if (!refreshedRoom) return;
+
+  const effectiveEndsAtMs =
+    typeof refreshedRoom.gameState.phaseEndsAtMs === "number"
+      ? refreshedRoom.gameState.phaseEndsAtMs
+      : phaseEndsAtMs;
+  const effectiveDurationSec =
+    typeof refreshedRoom.gameState.phaseDurationSec === "number"
+      ? refreshedRoom.gameState.phaseDurationSec
+      : phaseDurationSec;
+  const effectiveMsLeft = effectiveEndsAtMs - Date.now();
+  const time = Math.max(0, Math.ceil(effectiveMsLeft / 1000));
 
   const gameStateWithoutWord = {
-    ...room.gameState,
-    word: convertToUnderscores(room.gameState.word),
+    ...refreshedRoom.gameState,
+    word: convertToUnderscores(refreshedRoom.gameState.word),
     time,
+    timerStartedAtMs: new Date(refreshedRoom.gameState.timerStartedAt).getTime(),
+    // New authoritative timer fields
+    phaseEndsAtMs: effectiveEndsAtMs,
+    phaseDurationSec: effectiveDurationSec,
+    serverNowMs: Date.now(),
   };
   
   // Send complete room data with updated game state so client can properly sync UI
   const roomWithGameState = {
-    ...room,
+    ...refreshedRoom,
     gameState: gameStateWithoutWord,
   };
   
@@ -938,12 +991,45 @@ export async function handleInBetweenJoin(
     gameState: gameStateWithoutWord,
     room: roomWithGameState // Include full room data for proper UI sync
   });
+
+  // If we're currently choosing a word and THIS socket is the current chooser, send the
+  // CHOOSE_WORD payload (with persisted word choices) so reconnecting chooser still sees options.
+  if (
+    refreshedRoom.gameState.roomState === RoomState.CHOOSING_WORD &&
+    refreshedRoom.gameState.word === ""
+  ) {
+    const current = refreshedRoom.players[refreshedRoom.gameState.currentPlayer];
+    const isChooser = current?.playerId === socket.id;
+    const choices = Array.isArray(refreshedRoom.gameState.wordChoices)
+      ? refreshedRoom.gameState.wordChoices
+      : [];
+
+    if (isChooser && choices.length > 0) {
+      socket.emit(GameEvent.CHOOSE_WORD, {
+        words: choices,
+        phaseDurationSec: effectiveDurationSec,
+        phaseEndsAtMs: effectiveEndsAtMs,
+        // Backwards-compat fields (will be removed after client migration)
+        time: effectiveDurationSec,
+        timerStartedAtMs: new Date(refreshedRoom.gameState.timerStartedAt).getTime(),
+      });
+    } else if (current) {
+      socket.emit(GameEvent.CHOOSING_WORD, {
+        currentPlayer: current,
+        phaseDurationSec: effectiveDurationSec,
+        phaseEndsAtMs: effectiveEndsAtMs,
+        // Backwards-compat fields (will be removed after client migration)
+        time: effectiveDurationSec,
+        timerStartedAtMs: new Date(refreshedRoom.gameState.timerStartedAt).getTime(),
+      });
+    }
+  }
   
   logger.info("Player joined game in progress", {
-    roomId: room.roomId,
+    roomId: refreshedRoom.roomId,
     playerId: socket.id,
-    currentRound: room.gameState.currentRound,
-    roomState: room.gameState.roomState,
+    currentRound: refreshedRoom.gameState.currentRound,
+    roomState: refreshedRoom.gameState.roomState,
   });
 }
 

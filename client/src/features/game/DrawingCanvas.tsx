@@ -341,6 +341,82 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
     ctx.closePath()
   }, [])
 
+  const clearCanvasToWhite = useCallback(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    if (!ctx) return
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    ctx.fillStyle = '#FFFFFF'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+  }, [])
+
+  const applyDrawingReplay = useCallback(async (events: any[]) => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    if (!ctx) return
+
+    clearCanvasToWhite()
+
+    // Reset local history (a reconnecting drawer should get a clean history)
+    setHistory([])
+    setHistoryStep(-1)
+
+    // Replay sequentially to preserve order (image-based ops must be awaited)
+    for (const evt of events || []) {
+      if (!evt) continue
+
+      // Server stores draw_batch as { type: 'draw_batch', batch: [...] }
+      const type = evt.type
+
+      if (type === 'draw_batch' && Array.isArray(evt.batch)) {
+        evt.batch.forEach((point: any) => {
+          if (point?.fromNormalized && point?.toNormalized) {
+            const from = { x: point.fromNormalized.x * canvas.width, y: point.fromNormalized.y * canvas.height }
+            const to = { x: point.toNormalized.x * canvas.width, y: point.toNormalized.y * canvas.height }
+            drawLine(from, to, point.color, point.width, point.tool)
+          }
+        })
+        continue
+      }
+
+      if (type === 'dot' && evt.data?.point) {
+        const point = {
+          x: evt.data.point.x * canvas.width,
+          y: evt.data.point.y * canvas.height,
+        }
+        ctx.globalCompositeOperation = evt.data.tool === 'eraser' ? 'destination-out' : 'source-over'
+        ctx.fillStyle = evt.data.color
+        ctx.beginPath()
+        ctx.arc(point.x, point.y, evt.data.width / 2, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.closePath()
+        continue
+      }
+
+      if (type === 'clear') {
+        clearCanvasToWhite()
+        continue
+      }
+
+      // Image snapshot operations: fill/undo/redo
+      if ((type === 'fill' || type === 'undo' || type === 'redo') && evt.data?.imageDataUrl) {
+        await new Promise<void>((resolve) => {
+          const img = new Image()
+          img.onload = () => {
+            clearCanvasToWhite()
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+            resolve()
+          }
+          img.onerror = () => resolve()
+          img.src = evt.data.imageDataUrl
+        })
+        continue
+      }
+    }
+  }, [clearCanvasToWhite, drawLine])
+
   const startDrawing = useCallback((e: React.MouseEvent | React.TouchEvent) => {
     if (!isDrawing) return
 
@@ -596,6 +672,21 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
       socket.off(GameEvent.TURN_END, handleTurnEnd)
     }
   }, [drawLine, saveToHistory, historyStep, history])
+
+  // Rehydrate canvas after reconnect / mid-game join (server sends GAME_STATE with full room data)
+  useEffect(() => {
+    const handleGameState = (payload: any) => {
+      const drawingData = payload?.room?.gameState?.drawingData
+      if (!Array.isArray(drawingData)) return
+      // Only rehydrate when we have a canvas size
+      const canvas = canvasRef.current
+      if (!canvas || canvas.width === 0 || canvas.height === 0) return
+      applyDrawingReplay(drawingData)
+    }
+
+    socket.on(GameEvent.GAME_STATE, handleGameState)
+    return () => socket.off(GameEvent.GAME_STATE, handleGameState)
+  }, [applyDrawingReplay])
 
   return (
     <div className={cn('flex flex-col h-full relative', className)}>
