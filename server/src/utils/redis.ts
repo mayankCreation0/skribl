@@ -194,7 +194,9 @@ export async function getPublicRoom(
       return null;
     }
 
-    // Check each room for availability
+    // Check each room for availability.
+    // Prefer lobby rooms (not started), but allow joining rooms in-progress too.
+    let bestRoom: Room | null = null;
     for (const roomId of rooms) {
       const room = await getRedisRoom(roomId);
       
@@ -203,14 +205,22 @@ export async function getPublicRoom(
       // Check if room has space and matches language
       if (
         room.players.length < room.settings.players &&
-        room.settings.language === language &&
-        room.gameState.currentRound === 0 // Only join rooms that haven't started
+        room.settings.language === language
       ) {
-        return room;
+        // Prefer a room that hasn't started yet, but don't require it.
+        if (!bestRoom) {
+          bestRoom = room;
+          continue;
+        }
+        const bestNotStarted = bestRoom.gameState.currentRound === 0;
+        const candidateNotStarted = room.gameState.currentRound === 0;
+        if (!bestNotStarted && candidateNotStarted) {
+          bestRoom = room;
+        }
       }
     }
     
-    return null;
+    return bestRoom;
   } catch (error) {
     logger.error("Error finding public room:", { language, error });
     return await inMemory.getInMemoryPublicRoom(language);

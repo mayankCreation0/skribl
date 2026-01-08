@@ -453,34 +453,11 @@ export async function endGame(roomId: string, io: Server) {
   // Track metrics
   GameMetrics.trackGameEnded(0); // We could track actual duration if needed
 
-  // CRITICAL FIX: Only auto-start for public rooms if there are 2+ players
-  // This prevents games from auto-starting when only 1 player remains after others leave
-  if (!room.isPrivate && room.players.length >= 2) {
-    const timeOut = setTimeout(async () => {
-      // Re-check player count before starting (in case players left during the delay)
-      const updatedRoom = await getRedisRoom(roomId);
-      if (updatedRoom && updatedRoom.players.length >= 2 && updatedRoom.gameState.currentRound === 0) {
-        await startGame(updatedRoom, io);
-      } else {
-        logger.info("Skipping auto-start: insufficient players or game already started", {
-          roomId,
-          playerCount: updatedRoom?.players.length || 0,
-          currentRound: updatedRoom?.gameState.currentRound || -1
-        });
-      }
-    }, WINNER_SHOW_TIME * 1000);
-    startGameTimers.set(roomId, timeOut);
-  } else {
-    // Clear any existing auto-start timer if we're not starting a new game
-    if (startGameTimers.has(roomId)) {
-      clearTimeout(startGameTimers.get(roomId));
-      startGameTimers.delete(roomId);
-      logger.info("Cleared auto-start timer: insufficient players or private room", {
-        roomId,
-        playerCount: room.players.length,
-        isPrivate: room.isPrivate
-      });
-    }
+  // Public + private rooms now rely on the host to start the next game.
+  // Ensure we don't have any leftover auto-start timers.
+  if (startGameTimers.has(roomId)) {
+    clearTimeout(startGameTimers.get(roomId));
+    startGameTimers.delete(roomId);
   }
 }
 
@@ -601,9 +578,22 @@ export const handlePlayerLeft = async (socket: Socket, io: Server) => {
   }
 
   // Transfer host if the leaving player was host (BEFORE saving to Redis)
-  if (wasHost && room.isPrivate && room.players.length > 0) {
+  if (wasHost && room.players.length > 0) {
     const { transferHost } = await import("../utils/hostTransfer");
     await transferHost(room, io, player.playerId);
+  }
+
+  // If game is already running and only 1 player remains, end the game and show winners/leaderboard.
+  // This applies to BOTH private and public rooms.
+  if (room.players.length === 1 && room.gameState.currentRound >= 1) {
+    await setRedisRoom(room.roomId, room);
+
+    // Optional: still notify others that the player left (the remaining player will receive it).
+    io.to(room.roomId).emit(GameEvent.PLAYER_LEFT, player);
+    io.to(room.roomId).emit(GameEvent.JOINED_ROOM, room);
+
+    await endGame(room.roomId, io);
+    return;
   }
 
   // If only 1 player remains in LOBBY (not started), clear auto-start timers
@@ -712,6 +702,13 @@ export async function handleNewPlayerJoin(
   const room = await getRedisRoom(roomId);
   if (!room) {
     return handleNewRoom(io, socket, playerData, language, false);
+  }
+
+  // Ensure public rooms also have a host/creator.
+  // (Legacy compatibility: older public rooms were created with creator = null.)
+  if (room.creator == null) {
+    room.creator = room.players[0]?.playerId ?? socket.id;
+    await setRedisRoom(room.roomId, room);
   }
 
   // CRITICAL FIX: Join socket to room IMMEDIATELY after validation
@@ -903,14 +900,8 @@ export async function handleNewPlayerJoin(
   // Track metrics
   GameMetrics.trackPlayerJoined();
 
-  if (
-    !room.isPrivate &&
-    room.players.length >= 2 &&
-    !startGameTimers.has(roomId) &&
-    room.gameState.currentRound === 0
-  ) {
-    await startGame(room, io);
-  }
+  // Public rooms now behave like private rooms: host manually starts the game.
+  // (Previously public rooms auto-started when >=2 players joined.)
 
   if (room.gameState.roomState != RoomState.NOT_STARTED) {
     handleInBetweenJoin(roomId, socket, io);
