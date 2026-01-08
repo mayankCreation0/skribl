@@ -40,6 +40,9 @@ interface RoomContextValue {
   // Word selection
   wordChoices: string[];
   wordChoiceTime: number;
+  wordChoiceEndsAtMs: number | null;
+  // Global phase timer (server authoritative)
+  phaseEndsAtMs: number | null;
 }
 const RoomContext = createContext<RoomContextValue | undefined>(undefined);
 
@@ -89,6 +92,8 @@ export const RoomProvider: React.FC<RoomProviderProps> = ({ children }) => {
   const [mutedPlayers, setMutedPlayers] = useState<string[]>([]);
   const [wordChoices, setWordChoices] = useState<string[]>([]);
   const [wordChoiceTime, setWordChoiceTime] = useState(30);
+  const [wordChoiceEndsAtMs, setWordChoiceEndsAtMs] = useState<number | null>(null);
+  const [phaseEndsAtMs, setPhaseEndsAtMs] = useState<number | null>(null);
 
 
   function addPlayer(player: Player) {
@@ -131,27 +136,123 @@ export const RoomProvider: React.FC<RoomProviderProps> = ({ children }) => {
   function joinedRoom(room: Room) {
     setRoom(room);
     setMe(room.players.find((p) => p.playerId === socket.id) ?? null);
+
+    // IMPORTANT: Hydrate choose-word UI state on JOINED_ROOM as well.
+    // On reload/rejoin, it's possible to miss CHOOSE_WORD event, but JOINED_ROOM always
+    // includes the authoritative room state (including persisted `gameState.wordChoices`).
+    //
+    // If it's currently the chooser's turn and we're in CHOOSING_WORD, restore the options
+    // so the chooser can still pick while time remains.
+    if (room.gameState.roomState === RoomState.CHOOSING_WORD && room.gameState.word === "") {
+      const currentPlayer = room.players[room.gameState.currentPlayer];
+      const isMyTurn = currentPlayer?.playerId === socket.id;
+
+      const serverChoices = Array.isArray((room.gameState as any).wordChoices)
+        ? ((room.gameState as any).wordChoices as string[])
+        : [];
+      const durationSec =
+        typeof (room.gameState as any).phaseDurationSec === "number"
+          ? ((room.gameState as any).phaseDurationSec as number)
+          : wordChoiceTime;
+      const endsAtMs =
+        typeof (room.gameState as any).phaseEndsAtMs === "number"
+          ? ((room.gameState as any).phaseEndsAtMs as number)
+          : null;
+
+      if (isMyTurn && serverChoices.length > 0) {
+        setWordChoices(serverChoices);
+        setWordChoiceTime(durationSec);
+        setWordChoiceEndsAtMs(endsAtMs);
+        setPhaseEndsAtMs(endsAtMs);
+        setRoomState(RoomState.PLAYER_CHOOSE_WORD);
+        setIsmyTrun(true);
+      } else {
+        // Not chooser (or server didn't persist choices): never show buttons.
+        setWordChoices([]);
+        setWordChoiceTime(durationSec);
+        setWordChoiceEndsAtMs(endsAtMs);
+        setPhaseEndsAtMs(endsAtMs);
+        setRoomState(RoomState.CHOOSING_WORD);
+        setIsmyTrun(false);
+      }
+    }
   }
 
-  function wordChosen(_data?: { word?: string; time?: number }) {
+  function wordChosen(_data?: { word?: string; time?: number; phaseEndsAtMs?: number; phaseDurationSec?: number; timerStartedAtMs?: number }) {
     setRoomState(RoomState.DRAWING);
+    // Clear any stale choose-word UI state as soon as drawing starts
+    setWordChoices([]);
+    setWordChoiceEndsAtMs(null);
+    // Sync global phase timer if server included it
+    if (_data && typeof _data.phaseEndsAtMs === "number") {
+      setPhaseEndsAtMs(_data.phaseEndsAtMs);
+    }
     // myTurn is already set correctly from choseWord(), keep it as is
     // The drawer's turn continues into the drawing phase
   }
 
-  function choseWord(data: { words: string[]; time: number }) {
+  function choseWord(data: {
+    words: string[];
+    time: number;
+    timerStartedAtMs?: number;
+    phaseEndsAtMs?: number;
+    phaseDurationSec?: number;
+  }) {
     // If we receive CHOOSE_WORD event, it means it's OUR turn to choose
     // The server only sends this event to the current player
     console.log('🎯 RoomContext received CHOOSE_WORD:', data);
     setWordChoices(data.words);
-    setWordChoiceTime(data.time);
+    const durationSec = typeof data.phaseDurationSec === "number" ? data.phaseDurationSec : data.time;
+    setWordChoiceTime(durationSec);
+    if (typeof data.phaseEndsAtMs === "number") {
+      setWordChoiceEndsAtMs(data.phaseEndsAtMs);
+      setPhaseEndsAtMs(data.phaseEndsAtMs);
+    } else if (typeof data.timerStartedAtMs === "number") {
+      setWordChoiceEndsAtMs(data.timerStartedAtMs + durationSec * 1000);
+      setPhaseEndsAtMs(data.timerStartedAtMs + durationSec * 1000);
+    } else {
+      setWordChoiceEndsAtMs(null);
+      setPhaseEndsAtMs(null);
+    }
     setRoomState(RoomState.PLAYER_CHOOSE_WORD);
     setIsmyTrun(true);
   }
-  function choosingWord() {
-    // If we receive CHOOSING_WORD event, it means SOMEONE ELSE is choosing
+  function choosingWord(data: {
+    currentPlayer: Player;
+    time: number;
+    timerStartedAtMs?: number;
+    phaseEndsAtMs?: number;
+    phaseDurationSec?: number;
+  }) {
+    // If we receive CHOOSING_WORD event, it means SOMEONE ELSE is choosing.
+    // IMPORTANT: update currentPlayer from server payload, otherwise UI shows wrong name.
+    setRoom((prev) => {
+      const idx = prev.players.findIndex((p) => p.playerId === data.currentPlayer.playerId);
+      if (idx === -1) return prev;
+      return {
+        ...prev,
+        gameState: {
+          ...prev.gameState,
+          currentPlayer: idx,
+        },
+      };
+    });
+    const durationSec = typeof data.phaseDurationSec === "number" ? data.phaseDurationSec : data.time;
+    setWordChoiceTime(durationSec);
+    if (typeof data.phaseEndsAtMs === "number") {
+      setWordChoiceEndsAtMs(data.phaseEndsAtMs);
+      setPhaseEndsAtMs(data.phaseEndsAtMs);
+    } else if (typeof data.timerStartedAtMs === "number") {
+      setWordChoiceEndsAtMs(data.timerStartedAtMs + durationSec * 1000);
+      setPhaseEndsAtMs(data.timerStartedAtMs + durationSec * 1000);
+    } else {
+      setWordChoiceEndsAtMs(null);
+      setPhaseEndsAtMs(null);
+    }
     setRoomState(RoomState.CHOOSING_WORD);
     setIsmyTrun(false);
+    // Ensure non-choosers never keep/show stale word options
+    setWordChoices([]);
   }
 
   function gameStarted(room: Room) {
@@ -178,6 +279,7 @@ export const RoomProvider: React.FC<RoomProviderProps> = ({ children }) => {
     // If we received full room data (mid-game rejoin), update everything
     if (updatedRoom) {
       setRoom(updatedRoom);
+      setPhaseEndsAtMs(typeof (updatedRoom.gameState as any).phaseEndsAtMs === "number" ? (updatedRoom.gameState as any).phaseEndsAtMs : null);
       
       // Determine if it's our turn based on current player
       const currentPlayer = updatedRoom.players[updatedRoom.gameState.currentPlayer];
@@ -186,13 +288,40 @@ export const RoomProvider: React.FC<RoomProviderProps> = ({ children }) => {
       
       // Set room state based on game state
       if (updatedRoom.gameState.roomState === RoomState.CHOOSING_WORD) {
-        if (isMyTurn) {
+        // Sync choose-word timer from server authoritative fields (used by chooser overlay)
+        const durationSec =
+          typeof (updatedRoom.gameState as any).phaseDurationSec === "number"
+            ? (updatedRoom.gameState as any).phaseDurationSec
+            : wordChoiceTime;
+        const endsAtMs =
+          typeof (updatedRoom.gameState as any).phaseEndsAtMs === "number"
+            ? (updatedRoom.gameState as any).phaseEndsAtMs
+            : null;
+        if (typeof durationSec === "number" && durationSec > 0) {
+          setWordChoiceTime(durationSec);
+        }
+        setWordChoiceEndsAtMs(endsAtMs);
+
+        // If server provided persisted word choices (rejoin), hydrate them for chooser.
+        const serverChoices = Array.isArray((updatedRoom.gameState as any).wordChoices)
+          ? ((updatedRoom.gameState as any).wordChoices as string[])
+          : [];
+        if (isMyTurn && serverChoices.length > 0) {
+          setWordChoices(serverChoices);
           setRoomState(RoomState.PLAYER_CHOOSE_WORD);
         } else {
+          // Not chooser (or server hasn't delivered choices yet): never show buttons.
+          setWordChoices([]);
           setRoomState(RoomState.CHOOSING_WORD);
         }
+
       } else {
         setRoomState(updatedRoom.gameState.roomState);
+        // Leaving choose phase: clear any stale choose UI state
+        if (updatedRoom.gameState.roomState !== RoomState.PLAYER_CHOOSE_WORD) {
+          setWordChoices([]);
+          setWordChoiceEndsAtMs(null);
+        }
       }
       
       console.log('🎮 Full room sync completed:', {
@@ -207,6 +336,7 @@ export const RoomProvider: React.FC<RoomProviderProps> = ({ children }) => {
         return { ...p, gameState };
       });
       setRoomState(gameState.roomState);
+      setPhaseEndsAtMs(typeof (gameState as any).phaseEndsAtMs === "number" ? (gameState as any).phaseEndsAtMs : null);
     }
   }
 
@@ -288,6 +418,8 @@ export const RoomProvider: React.FC<RoomProviderProps> = ({ children }) => {
     mutedPlayers,
     wordChoices,
     wordChoiceTime,
+    wordChoiceEndsAtMs,
+    phaseEndsAtMs,
   };
 
   return (

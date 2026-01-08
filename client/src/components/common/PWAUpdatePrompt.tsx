@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Button } from '../ui/button'
 import { toast } from '../../hooks/use-toast'
-import { RefreshCw, X } from 'lucide-react'
+import { RefreshCw, X, Sparkles } from 'lucide-react'
+import useIsMobile from '../../hooks/useIsMobile'
 
 /**
  * PWA Update Prompt Component
@@ -10,6 +11,7 @@ import { RefreshCw, X } from 'lucide-react'
 export function PWAUpdatePrompt() {
   const [showUpdate, setShowUpdate] = useState(false)
   const [registration, setRegistration] = useState<ServiceWorkerRegistration | null>(null)
+  const isMobile = useIsMobile()
 
   useEffect(() => {
     if ('serviceWorker' in navigator) {
@@ -88,6 +90,65 @@ export function PWAUpdatePrompt() {
 
   if (!showUpdate) return null
 
+  // Mobile-optimized layout
+  if (isMobile) {
+    return (
+      <div 
+        className="fixed bottom-0 left-0 right-0 z-[9999] animate-in slide-in-from-bottom-5"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+      >
+        <div className="bg-gradient-to-br from-violet-500 via-purple-600 to-indigo-600 text-white shadow-2xl">
+          {/* Decorative top border */}
+          <div className="h-1 bg-gradient-to-r from-transparent via-white/30 to-transparent"></div>
+          
+          <div className="px-4 py-4 space-y-3">
+            {/* Header with icon */}
+            <div className="flex items-start gap-3">
+              <div className="bg-white/20 p-2 rounded-lg shrink-0">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="font-bold text-base mb-1">New Version Available! 🎉</h3>
+                <p className="text-sm opacity-90 leading-relaxed">
+                  Update now to get the latest features and bug fixes.
+                </p>
+              </div>
+              <button
+                onClick={handleDismiss}
+                className="text-white/80 hover:text-white transition-colors p-1 shrink-0 touch-manipulation"
+                aria-label="Dismiss"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Action buttons - stacked on mobile */}
+            <div className="flex flex-col gap-2">
+              <Button
+                size="lg"
+                variant="secondary"
+                onClick={handleUpdate}
+                className="w-full gap-2 font-semibold text-base py-3 touch-manipulation"
+              >
+                <RefreshCw className="w-5 h-5" />
+                Update Now
+              </Button>
+              <Button
+                size="lg"
+                variant="ghost"
+                onClick={handleDismiss}
+                className="w-full text-white hover:bg-white/20 font-medium py-2 touch-manipulation"
+              >
+                Update Later
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // Desktop layout
   return (
     <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[9999] animate-in slide-in-from-bottom-5">
       <div className="bg-gradient-to-r from-violet-500 to-purple-600 text-white rounded-lg shadow-2xl p-4 flex items-center gap-4 max-w-md">

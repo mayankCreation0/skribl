@@ -92,6 +92,20 @@ export interface GameState {
   hintLetters: GuessedLetters[];
   roomState: RoomState;
   timerStartedAt: Date;
+  /**
+   * Server-authoritative end timestamp for the current phase (epoch ms).
+   * Prefer this over local countdowns for perfect sync across clients.
+   */
+  phaseEndsAtMs?: number;
+  /**
+   * Total duration (seconds) for the current phase (useful for progress bars).
+   */
+  phaseDurationSec?: number;
+  /**
+   * Word options offered to the current chooser during CHOOSING_WORD.
+   * (May be present when rejoining mid-choose.)
+   */
+  wordChoices?: string[];
   room?: any;
   getCurrentDrawer?: () => Player | null;
 }

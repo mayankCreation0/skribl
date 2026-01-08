@@ -1,4 +1,4 @@
-import { socket } from "../../../services/socket";
+import socketService from "../../../services/socket";
 import { GameEvent } from "../../../types";
 import { Button } from "../../../components/ui/button";
 import { useRoom } from "../../../context/RoomContext";
@@ -7,25 +7,28 @@ import { Sparkles, Clock } from "lucide-react";
 import { useState, useEffect } from "react";
 
 export default function WordSelector({ words, time }: { words: string[]; time: number }) {
-  const { roomId } = useRoom();
+  const { roomId, wordChoiceEndsAtMs } = useRoom();
   const [selectedWord, setSelectedWord] = useState<string | null>(null);
-  const [timeLeft, setTimeLeft] = useState(time);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [tick, setTick] = useState(0);
 
-  // Countdown timer
+  // Render tick for server-time-based countdown
   useEffect(() => {
-    if (timeLeft <= 0) {
-      // Don't auto-select on client - let server handle it
-      // This prevents race condition with server timeout
-      return;
-    }
+    const t = setInterval(() => {
+      setTick((v) => v + 1);
+    }, 250);
+    return () => clearInterval(t);
+  }, []);
 
-    const timer = setInterval(() => {
-      setTimeLeft((prev) => prev - 1);
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [timeLeft]);
+  // Compute on every tick so the UI countdown updates smoothly.
+  // (Avoid useMemo here; otherwise it won't recompute on re-render unless deps change.)
+  const timeLeft = (() => {
+    const endAt = typeof wordChoiceEndsAtMs === "number"
+      ? wordChoiceEndsAtMs
+      : socketService.getServerNowMs() + time * 1000;
+    const msLeft = endAt - socketService.getServerNowMs();
+    return Math.max(0, Math.ceil(msLeft / 1000));
+  })();
 
   function handleWordSelect(word: string) {
     if (isSubmitting) return;
@@ -34,7 +37,7 @@ export default function WordSelector({ words, time }: { words: string[]; time: n
     setIsSubmitting(true);
     
     // Emit with correct event name that server expects
-    socket.emit(GameEvent.WORD_SELECT, word);
+    socketService.emit(GameEvent.WORD_SELECT, word);
   }
 
   const getTimeColor = () => {

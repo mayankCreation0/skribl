@@ -42,6 +42,8 @@ const PlayerVoiceControls: React.FC<PlayerVoiceControlsProps> = ({
   } = useVoice()
 
   // Check if this player is in voice chat
+  // NOTE: On mobile / slow networks, the voice presence list can lag behind UI.
+  // We still want to show a mic status icon for every player (at minimum "off").
   const isInVoice = activeVoiceUsers.has(playerId) || (isMe && isInVoiceChat)
 
   // Check if this player has their mic enabled (speaking)
@@ -99,11 +101,8 @@ const PlayerVoiceControls: React.FC<PlayerVoiceControlsProps> = ({
     }
   }
 
-  // Don't show anything if player is not in voice chat at all
-  // EXCEPTION: Always show for "me" so I can join/enable mic
-  if (!isInVoice && !isMe) {
-    return null
-  }
+  // Always show at least a mic status indicator for every player,
+  // even if voice presence hasn't synced yet.
 
   return (
     <div className={cn(vertical ? "flex flex-col items-center gap-1" : "flex items-center gap-2", className)}>

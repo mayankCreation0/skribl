@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { socket } from "../services/socket";
+import socketService, { socket } from "../services/socket";
 import JoinGameForm from "../features/room/JoinGameForm";
 import Game from "../features/game/Game";
 import Lobby from "../features/room/Lobby";
@@ -31,7 +31,8 @@ const Home: React.FC = () => {
     if (!chatMessage.trim() || !room) return;
 
     // Emit message via socket so all players receive it
-    socket.emit("guess", { guess: chatMessage });
+    socketService.connect();
+    socketService.emit("guess", { guess: chatMessage });
     
     // Clear input after sending
     setChatMessage("");

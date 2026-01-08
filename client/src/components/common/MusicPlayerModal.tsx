@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, Music, Search, Play, Pause, SkipForward, Volume2, VolumeX, Loader2, Clock } from 'lucide-react';
 import { ENV } from '../../config/env';
 import { cn } from '../../lib/utils';
+import { useMusicStore } from '../../store/musicStore';
 
 interface JioSaavnSong {
   id?: string;
@@ -26,6 +27,7 @@ export default function MusicPlayerModal({ isOpen, onClose }: MusicPlayerModalPr
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const setGlobalIsPlaying = useMusicStore((s) => s.setIsPlaying);
   const [songName, setSongName] = useState('');
   const [searchResults, setSearchResults] = useState<JioSaavnSong[]>([]);
   const [selectedSong, setSelectedSong] = useState<JioSaavnSong | null>(null);
@@ -49,6 +51,8 @@ export default function MusicPlayerModal({ isOpen, onClose }: MusicPlayerModalPr
         audioRef.current.pause();
         audioRef.current = null;
       }
+      // Ensure global state is correct if this modal unmounts
+      setGlobalIsPlaying(false);
     };
   }, []);
 
@@ -215,24 +219,29 @@ export default function MusicPlayerModal({ isOpen, onClose }: MusicPlayerModalPr
         // Set up event listeners for play state
         audioRef.current.addEventListener('play', () => {
           setIsPlaying(true);
+          setGlobalIsPlaying(true);
         });
         
         audioRef.current.addEventListener('pause', () => {
           setIsPlaying(false);
+          setGlobalIsPlaying(false);
         });
         
         audioRef.current.addEventListener('playing', () => {
           setIsPlaying(true);
+          setGlobalIsPlaying(true);
         });
         
         audioRef.current.addEventListener('ended', () => {
           setIsPlaying(false);
+          setGlobalIsPlaying(false);
           playNextSong();
         });
         
         audioRef.current.addEventListener('error', () => {
           setError('Failed to play audio');
           setIsPlaying(false);
+          setGlobalIsPlaying(false);
         });
       }
 

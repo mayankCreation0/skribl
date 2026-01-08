@@ -13,6 +13,8 @@ import Logo from "./Logo";
 import GlobalSpeakerControl from "../../features/voice/GlobalSpeakerControl";
 import { getAvatarUrl } from "../../utils/avatarUtils";
 import MusicPlayerModal from "../common/MusicPlayerModal";
+import socketService from "../../services/socket";
+import { useMusicStore } from "../../store/musicStore";
 
 interface HeaderProps {
   type?: 'home' | 'lobby' | 'game';
@@ -51,70 +53,110 @@ export const Header: React.FC<HeaderProps> = ({
   unreadChatCount = 0,
 }) => {
   const isMobile = useIsMobile();
+  const isMusicPlaying = useMusicStore((s) => s.isPlaying);
 
   // Game-related states (only used when type is 'game')
   const [word, setWord] = useState<string | number[]>("");
-  const [interval, startInterval] = useState<NodeJS.Timeout | null>(null);
-  const [timer, setTimer] = useState<number>(0);
+  const [timerEndAtServerMs, setTimerEndAtServerMs] = useState<number | null>(null);
+  const [tick, setTick] = useState(0);
   const [hintLetters, setHintLetters] = useState<{ letter: string; index: number }[]>([]);
   const [showPauseModal, setShowPauseModal] = useState(false);
   const [showMusicPlayer, setShowMusicPlayer] = useState(false);
 
   // Get room context if available
-  let settings, currentRound, me;
+  let settings, currentRound, me, phaseEndsAtMs;
   try {
     const roomContext = useRoom();
     settings = roomContext.settings;
     currentRound = roomContext.currentRound;
     me = roomContext.me;
+    phaseEndsAtMs = roomContext.phaseEndsAtMs;
   } catch {
     // Not in room context, use defaults
     settings = room?.settings || { drawTime: 80, rounds: 3 };
     currentRound = room?.gameState.currentRound || 0;
     me = room?.players.find(p => p.playerId === socket.id) || null;
+    phaseEndsAtMs = typeof (room?.gameState as any)?.phaseEndsAtMs === "number"
+      ? (room?.gameState as any).phaseEndsAtMs
+      : null;
   }
 
-  // Game timer functions
-  function initTimer({ word, time }: { word: string | number[]; time: number }) {
-    if (interval) clearInterval(interval);
-    setTimer(time);
-    startInterval(
-      setInterval(() => {
-        setTimer((e) => (e > 0 ? e - 1 : e));
-      }, 1000)
-    );
+  const setTimerFromServer = (payload: {
+    timeSeconds?: number;
+    timerStartedAtMs?: number;
+    phaseEndsAtMs?: number;
+  }) => {
+    if (typeof payload.phaseEndsAtMs === "number") {
+      setTimerEndAtServerMs(payload.phaseEndsAtMs);
+      return;
+    }
+
+    const timeSeconds =
+      typeof payload.timeSeconds === "number"
+        ? payload.timeSeconds
+        : (settings?.drawTime || 0);
+    const startAt =
+      typeof payload.timerStartedAtMs === "number"
+        ? payload.timerStartedAtMs
+        : socketService.getServerNowMs();
+    setTimerEndAtServerMs(startAt + timeSeconds * 1000);
+  };
+
+  // Game timer functions (server authoritative)
+  function initTimer({
+    word,
+    time,
+    timerStartedAtMs,
+    phaseEndsAtMs,
+  }: {
+    word: string | number[];
+    time: number;
+    timerStartedAtMs?: number;
+    phaseEndsAtMs?: number;
+  }) {
+    setTimerFromServer({ timeSeconds: time, timerStartedAtMs, phaseEndsAtMs });
     setWord(word);
     setHintLetters([]);
   }
 
-  function initTimerForWord({ time }: { time: number }) {
-    if (interval) clearInterval(interval);
-    setTimer(time);
-    startInterval(
-      setInterval(() => {
-        setTimer((e) => (e > 0 ? e - 1 : e));
-      }, 1000)
-    );
+  function initTimerForWord({
+    time,
+    timerStartedAtMs,
+    phaseEndsAtMs,
+  }: {
+    time: number;
+    timerStartedAtMs?: number;
+    phaseEndsAtMs?: number;
+  }) {
+    setTimerFromServer({ timeSeconds: time, timerStartedAtMs, phaseEndsAtMs });
     setHintLetters([]);
   }
 
   function endTurn(_room: Room, data: EndTurnData) {
     setWord("");
-    setTimer(data.time);
+    // End-turn countdown is a new phase; treat as duration from "now" if no end timestamp provided
+    setTimerFromServer({ timeSeconds: data.time });
   }
 
   function hintLetter(data: { letter: string; index: number }) {
     setHintLetters((e) => [...e, data]);
   }
 
-  function gameStateUpdate({ gameState }: { gameState: GameState & { time: number } }) {
-    if (interval) clearInterval(interval);
-    setTimer(gameState.time);
-    startInterval(
-      setInterval(() => {
-        setTimer((e) => (e > 0 ? e - 1 : e));
-      }, 1000)
-    );
+  function gameStateUpdate({
+    gameState,
+  }: {
+    gameState: GameState & {
+      time: number;
+      timerStartedAtMs?: number;
+      serverNowMs?: number;
+      phaseEndsAtMs?: number;
+    };
+  }) {
+    setTimerFromServer({
+      timeSeconds: gameState.time,
+      timerStartedAtMs: (gameState as any).timerStartedAtMs,
+      phaseEndsAtMs: (gameState as any).phaseEndsAtMs,
+    });
     setWord(gameState.word);
     setHintLetters(gameState.hintLetters ?? []);
   }
@@ -139,10 +181,24 @@ export const Header: React.FC<HeaderProps> = ({
         socket.off(GameEvent.GAME_ENDED, endTurn);
         socket.off(GameEvent.GUESS_HINT, hintLetter);
         socket.off(GameEvent.GAME_STATE, gameStateUpdate);
-        if (interval) clearInterval(interval);
       };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [type]);
+
+  // Keep the header timer synced even if socket events fire before Header mounts.
+  useEffect(() => {
+    if (type !== "game") return;
+    if (typeof phaseEndsAtMs === "number") {
+      setTimerEndAtServerMs(phaseEndsAtMs);
+    }
+  }, [type, phaseEndsAtMs]);
+
+  // Render tick: keep UI updated without drifting timer (no local decrementing)
+  useEffect(() => {
+    if (type !== "game") return;
+    const t = setInterval(() => setTick((v) => v + 1), 250);
+    return () => clearInterval(t);
   }, [type]);
 
   function renderWord() {
@@ -181,6 +237,13 @@ export const Header: React.FC<HeaderProps> = ({
     const secs = seconds % 60;
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
+
+  const timer = (() => {
+    if (type !== "game") return 0;
+    if (!timerEndAtServerMs) return 0;
+    const msLeft = timerEndAtServerMs - socketService.getServerNowMs();
+    return Math.max(0, Math.ceil(msLeft / 1000));
+  })();
 
   const timerPercentage = (timer / (settings?.drawTime || 80)) * 100;
   const getTimerColor = () => {
@@ -241,18 +304,25 @@ export const Header: React.FC<HeaderProps> = ({
       return (
         <>
           <div className="flex items-center gap-4">
-            <h1 className="text-2xl md:text-3xl font-bold bg-gradient-to-r from-purple-600 via-pink-600 to-blue-600 bg-clip-text text-transparent font-heading">
-              🎨 Skribl
-            </h1>
+            <Logo />
             <ConnectionStatus />
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-2">
             <button
               onClick={() => setShowMusicPlayer(true)}
-              className="p-2 hover:bg-purple-100 dark:hover:bg-purple-900/30 rounded-lg transition-colors group"
+              className="p-2 rounded-xl bg-white/40 dark:bg-black/30 border border-white/30 dark:border-white/10 hover:bg-white/60 dark:hover:bg-black/40 transition-colors"
               title="Music Player"
             >
-              <Music className="w-5 h-5 text-purple-600 dark:text-purple-400 group-hover:scale-110 transition-transform" />
+              {isMusicPlaying ? (
+                <div className="flex items-end gap-0.5 h-5">
+                  <span className="w-0.5 h-2 bg-purple-600 dark:bg-purple-400 animate-pulse" style={{ animationDelay: "0ms" }} />
+                  <span className="w-0.5 h-4 bg-purple-600 dark:bg-purple-400 animate-pulse" style={{ animationDelay: "120ms" }} />
+                  <span className="w-0.5 h-3 bg-purple-600 dark:bg-purple-400 animate-pulse" style={{ animationDelay: "240ms" }} />
+                  <span className="w-0.5 h-5 bg-purple-600 dark:bg-purple-400 animate-pulse" style={{ animationDelay: "360ms" }} />
+                </div>
+              ) : (
+                <Music className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+              )}
             </button>
             <div className="scale-75 md:scale-100 origin-center">
               <ThemeToggle />
@@ -265,50 +335,56 @@ export const Header: React.FC<HeaderProps> = ({
     // LOBBY HEADER
     if (type === 'lobby') {
       return (
-        <>
-          {/* Left Section - LOBBY text */}
+        <div className="w-full grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+          {/* Left */}
           <div className="flex items-center gap-2 md:gap-4">
             <h1 className="text-xl md:text-2xl lg:text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
               LOBBY
             </h1>
           </div>
-          
-          {/* Center Section - Room ID (centered on mobile) */}
-          <div className="flex items-center justify-center flex-1">
-            <div className="flex items-center gap-1 md:gap-2 px-2 py-1 md:px-2.5 md:py-1.5 bg-gray-100 dark:bg-gray-800 rounded-lg shadow-sm">
-              <span className="text-sm md:text-base font-mono font-bold text-gray-700 dark:text-gray-300">
+
+          {/* Center (perfectly centered even when right side changes width) */}
+          <div className="flex items-center justify-center">
+            <div className="flex items-center gap-1 md:gap-2 px-2 py-1 md:px-2.5 md:py-1.5 bg-white/50 dark:bg-black/30 border border-white/30 dark:border-white/10 rounded-xl shadow-sm">
+              <span className="text-sm md:text-base font-mono font-bold text-gray-700 dark:text-gray-200">
                 #{room?.roomId.toUpperCase()}
               </span>
               <button
                 onClick={handleCopyUrl}
-                className="p-1 hover:bg-gray-200 dark:hover:bg-gray-700 rounded transition-colors"
+                className="p-1 hover:bg-white/40 dark:hover:bg-white/10 rounded-lg transition-colors"
                 title="Copy room link"
               >
                 {copied ? (
                   <Check className="w-3 h-3 md:w-3.5 md:h-3.5 text-green-600" />
                 ) : (
-                  <Copy className="w-3 h-3 md:w-3.5 md:h-3.5 text-gray-600 dark:text-gray-400" />
+                  <Copy className="w-3 h-3 md:w-3.5 md:h-3.5 text-gray-600 dark:text-gray-300" />
                 )}
               </button>
             </div>
           </div>
-          
-          {/* Right Section - Icons with consistent sizing */}
-          <div className="flex items-center" ref={chatRef}>
+
+          {/* Right */}
+          <div className="flex items-center justify-end gap-1.5" ref={chatRef}>
             <button
               onClick={() => setShowMusicPlayer(true)}
-              className="p-2 hover:bg-purple-100 dark:hover:bg-purple-900/30 rounded-lg transition-colors group"
+              className="p-2 rounded-xl bg-white/40 dark:bg-black/30 border border-white/30 dark:border-white/10 hover:bg-white/60 dark:hover:bg-black/40 transition-colors"
               title="Music Player"
             >
-              <Music className="w-5 h-5 text-purple-600 dark:text-purple-400 group-hover:scale-110 transition-transform" />
+              {isMusicPlaying ? (
+                <div className="flex items-end gap-0.5 h-5">
+                  <span className="w-0.5 h-2 bg-purple-600 dark:bg-purple-400 animate-pulse" style={{ animationDelay: "0ms" }} />
+                  <span className="w-0.5 h-4 bg-purple-600 dark:bg-purple-400 animate-pulse" style={{ animationDelay: "120ms" }} />
+                  <span className="w-0.5 h-3 bg-purple-600 dark:bg-purple-400 animate-pulse" style={{ animationDelay: "240ms" }} />
+                  <span className="w-0.5 h-5 bg-purple-600 dark:bg-purple-400 animate-pulse" style={{ animationDelay: "360ms" }} />
+                </div>
+              ) : (
+                <Music className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+              )}
             </button>
-            <div className="scale-75 md:scale-100 origin-center">
-              <ThemeToggle />
-            </div>
             <div className="relative">
               <button
                 onClick={() => setShowChat?.(!showChat)}
-                className="relative p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
+                className="relative p-2 rounded-xl bg-white/40 dark:bg-black/30 border border-white/30 dark:border-white/10 hover:bg-white/60 dark:hover:bg-black/40 transition-colors"
                 title={unreadChatCount > 0 ? `${unreadChatCount} unread messages` : 'Chat'}
               >
                 <MessageCircle className="w-5 h-5 text-gray-700 dark:text-gray-300" />
@@ -319,8 +395,12 @@ export const Header: React.FC<HeaderProps> = ({
                 )}
               </button>
             </div>
+            {/* Theme toggle pinned to far right */}
+            <div className="ml-1 scale-75 md:scale-100 origin-center">
+              <ThemeToggle />
+            </div>
           </div>
-        </>
+        </div>
       );
     }
 
@@ -372,12 +452,6 @@ export const Header: React.FC<HeaderProps> = ({
                   <p className="text-base font-bold text-purple-600 dark:text-purple-400 leading-none">{totalScore}</p>
                 </div>
               </div>
-              <button 
-                onClick={handlePauseClick}
-                className="h-10 w-10 flex items-center justify-center rounded-xl bg-white/50 dark:bg-black/50 hover:bg-white dark:hover:bg-black border border-white/20 transition-colors"
-              >
-                <Pause className="h-5 w-5 text-gray-900 dark:text-white" />
-              </button>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -388,7 +462,14 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <Music className="w-5 h-5 text-purple-600 dark:text-purple-400 group-hover:scale-110 transition-transform" />
             </button>
-            <GlobalSpeakerControl />
+            <button
+              onClick={showPauseModal ? handleResume : handlePauseClick}
+              className="px-3 py-2 rounded-xl bg-white/40 dark:bg-black/30 border border-white/30 dark:border-white/10 hover:bg-white/60 dark:hover:bg-black/40 transition-colors font-semibold text-sm flex items-center gap-2"
+              title={showPauseModal ? "Resume" : "Menu"}
+            >
+              <Pause className="h-4 w-4" />
+              {showPauseModal ? "Resume" : "Menu"}
+            </button>
             <ConnectionStatus />
             <div className="scale-75 md:scale-100 origin-center">
               <ThemeToggle />
@@ -409,74 +490,102 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <>
       <header
-        className={`bg-background/80 border-border dark:bg-black/80 backdrop-blur-md border-b border-gray-200 dark:border-gray-800 ${className}`}
+        className={cn(
+          "border-b border-white/20 dark:border-white/10",
+          "bg-gradient-to-r from-purple-500/10 via-pink-500/10 to-blue-500/10",
+          "dark:from-purple-900/20 dark:via-pink-900/20 dark:to-blue-900/20",
+          "backdrop-blur-md",
+          className
+        )}
       >
-        <div className="container mx-auto px-4 py-2 flex items-center justify-between">
+        <div className="container mx-auto px-3 md:px-4 py-2 flex items-center justify-between">
           {renderHeaderContent()}
         </div>
       </header>
 
       {/* Chat Dropdown - Only for lobby mode */}
       {type === 'lobby' && showChat && (
-        <div
-          ref={chatDropdownRef}
-          className="fixed right-2 top-[48px] md:right-4 md:top-[56px] w-[calc(100vw-1rem)] md:w-80 max-h-[400px] md:max-h-[500px] bg-white dark:bg-gray-900 rounded-lg md:rounded-xl shadow-2xl border-2 border-purple-300 dark:border-purple-600 z-[9999] overflow-hidden"
-        >
-          <div className="p-2 md:p-3 border-b-2 border-purple-300 dark:border-purple-700 bg-gradient-to-r from-purple-500 to-pink-500">
-            <h3 className="text-xs md:text-sm font-bold text-white">Chat</h3>
-          </div>
-          <div className="h-48 md:h-60 overflow-y-auto p-2 md:p-3 space-y-1.5 md:space-y-2 bg-gradient-to-br from-purple-50/50 to-pink-50/50 dark:from-gray-800 dark:to-gray-900">
-            {chatMessages.length === 0 ? (
-              <p className="text-[10px] md:text-xs text-gray-500 dark:text-gray-400 text-center py-6 md:py-8">
-                No messages yet. Start chatting!
-              </p>
-            ) : (
-              chatMessages.map((msg, idx) => {
-                const player = room?.players.find(p => p.playerId === msg.playerId);
-                const avatarId = player?.appearance?.[0] ?? 0;
-                const avatarSvg = getAvatarUrl(avatarId);
+        <div ref={chatDropdownRef} className="fixed right-2 top-[52px] md:right-4 md:top-[60px] w-[calc(100vw-1rem)] md:w-80 z-[9999]">
+          {/* Arrow/caret pointing to the chat button */}
+          <div className="absolute -top-2 right-12 md:right-10 w-4 h-4 rotate-45 bg-white/90 dark:bg-gray-950/90 border border-white/30 dark:border-white/10" />
 
-                return (
-                  <div
-                    key={idx}
-                    className={cn(
-                      "flex items-start gap-1.5 md:gap-2 p-1.5 md:p-2 rounded-lg text-[10px] md:text-xs",
-                      msg.playerId === socketId
-                        ? "bg-blue-100 dark:bg-blue-900/40 ml-2 md:ml-4 border-2 border-blue-400 dark:border-blue-600"
-                        : "bg-white dark:bg-gray-700/80 mr-2 md:mr-4 border-2 border-gray-300 dark:border-gray-600"
-                    )}
-                  >
-                    <img
-                      src={avatarSvg}
-                      alt={msg.player}
-                      className="w-5 h-5 md:w-6 md:h-6 rounded-full flex-shrink-0"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <span className="font-bold text-gray-900 dark:text-white">
-                        {msg.player}:
-                      </span>{' '}
-                      <span className="text-gray-800 dark:text-gray-100 break-words">{msg.message}</span>
-                    </div>
-                  </div>
-                );
-              })
+          <div
+            className={cn(
+              "max-h-[420px] md:max-h-[520px] overflow-hidden rounded-2xl shadow-2xl",
+              "border border-white/30 dark:border-white/10",
+              "bg-gradient-to-br from-white/90 via-purple-50/80 to-pink-50/80 dark:from-gray-950/90 dark:via-purple-950/30 dark:to-pink-950/30 backdrop-blur-md"
             )}
-          </div>
-          <div className="p-2 md:p-3 border-t-2 border-purple-300 dark:border-purple-700 bg-white dark:bg-gray-900 flex gap-1.5 md:gap-2">
-            <input
-              type="text"
-              value={chatMessage}
-              onChange={(e) => setChatMessage?.(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleSendMessage?.()}
-              placeholder="Type something..."
-              className="flex-1 px-2 md:px-3 py-1.5 md:py-2 text-[11px] md:text-xs bg-gray-100 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500"
-            />
-            <button
-              onClick={handleSendMessage}
-              className="px-2.5 md:px-3 py-1.5 md:py-2 bg-gradient-to-r from-purple-500 to-pink-500 text-white text-[11px] md:text-xs font-bold rounded-md hover:from-purple-600 hover:to-pink-600 transition-colors"
-            >
-              Send
-            </button>
+          >
+            <div className="p-2.5 md:p-3 border-b border-white/20 dark:border-white/10 bg-gradient-to-r from-purple-600 via-pink-600 to-blue-600">
+              <h3 className="text-xs md:text-sm font-bold text-white tracking-wide">Lobby Chat</h3>
+            </div>
+
+            <div className="h-52 md:h-64 overflow-y-auto p-2.5 md:p-3 space-y-2 bg-white/40 dark:bg-black/30">
+              {chatMessages.length === 0 ? (
+                <p className="text-[10px] md:text-xs text-gray-500 dark:text-gray-400 text-center py-6 md:py-8">
+                  No messages yet. Start chatting!
+                </p>
+              ) : (
+                chatMessages.map((msg, idx) => {
+                  const isMine = msg.playerId === socketId
+                  const player = room?.players.find(p => p.playerId === msg.playerId);
+                  const avatarId = player?.appearance?.[0] ?? 0;
+                  const avatarSvg = getAvatarUrl(avatarId);
+
+                  return (
+                    <div
+                      key={idx}
+                      className={cn("flex", isMine ? "justify-end" : "justify-start")}
+                    >
+                      <div
+                        className={cn(
+                          "flex items-start gap-2 p-2 rounded-2xl text-[10px] md:text-xs shadow-sm border",
+                          "w-fit max-w-[78%]",
+                          isMine
+                            ? "bg-blue-500/10 dark:bg-blue-500/10 border-blue-400/30 dark:border-blue-400/20"
+                            : "bg-white/70 dark:bg-gray-900/40 border-black/5 dark:border-white/10"
+                        )}
+                      >
+                        {!isMine && (
+                          <img
+                            src={avatarSvg}
+                            alt={msg.player}
+                            className="w-5 h-5 md:w-6 md:h-6 rounded-full flex-shrink-0"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <div className={cn("flex items-baseline gap-1", isMine && "justify-end")}>
+                            <span className="font-bold text-gray-900 dark:text-white">
+                              {msg.player}
+                            </span>
+                          </div>
+                          <div className="text-gray-800 dark:text-gray-100 break-words">
+                            {msg.message}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="p-2.5 md:p-3 border-t border-white/20 dark:border-white/10 bg-white/60 dark:bg-black/40 flex gap-2">
+              <input
+                type="text"
+                value={chatMessage}
+                onChange={(e) => setChatMessage?.(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleSendMessage?.()}
+                placeholder="Type something..."
+                className="flex-1 px-3 py-2 text-[11px] md:text-xs bg-white/80 dark:bg-gray-900/60 border border-black/10 dark:border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500"
+              />
+              <button
+                onClick={handleSendMessage}
+                className="px-3 py-2 bg-gradient-to-r from-purple-600 to-pink-600 text-white text-[11px] md:text-xs font-bold rounded-xl hover:from-purple-700 hover:to-pink-700 transition-colors shadow-md"
+              >
+                Send
+              </button>
+            </div>
           </div>
         </div>
       )}
