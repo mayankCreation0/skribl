@@ -16,11 +16,12 @@ export default defineConfig({
         description: 'Free online multiplayer drawing and guessing game with voice chat. Draw, guess words, talk with friends, and compete in real-time!',
         theme_color: '#8b5cf6',
         background_color: '#ffffff',
-        display: 'fullscreen',
-        display_override: ['fullscreen', 'standalone', 'minimal-ui'],
+        display: 'standalone', // Changed from 'fullscreen' to 'standalone' for better installability
+        display_override: ['standalone', 'fullscreen', 'minimal-ui'], // Reordered: standalone first for installability
         orientation: 'any',
         scope: '/',
         start_url: '/',
+        id: '/', // Add id for better PWA identification
         icons: [
           {
             src: '/logo.png',

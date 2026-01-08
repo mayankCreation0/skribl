@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { socket } from '@/services/socket'
+import socketService from '@/services/socket'
 import { GameEvent } from '@/types'
 import { cn } from '@/utils/utils'
 import { useIsMobile } from '@/hooks/useResponsive'
@@ -95,14 +95,15 @@ export function GameSettingsPanel({ roomId, isHost, onClose, className, initialS
       .filter((w) => w.length > 0)
 
     // Send individual setting changes to the server using the existing CHANGE_SETTIING event
-    socket.emit(GameEvent.CHANGE_SETTIING, 'rounds', settings.rounds)
-    socket.emit(GameEvent.CHANGE_SETTIING, 'drawTime', settings.drawTime)
-    socket.emit(GameEvent.CHANGE_SETTIING, 'players', settings.maxPlayers)
-    socket.emit(GameEvent.CHANGE_SETTIING, 'language', settings.language)
-    socket.emit(GameEvent.CHANGE_SETTIING, 'wordCount', settings.wordCount)
-    socket.emit(GameEvent.CHANGE_SETTIING, 'hints', settings.hints ? 1 : 0)
-    socket.emit(GameEvent.CHANGE_SETTIING, 'customWords', customWordsArray)
-    socket.emit(GameEvent.CHANGE_SETTIING, 'onlyCustomWords', settings.onlyCustomWords)
+    socketService.connect()
+    socketService.emit(GameEvent.CHANGE_SETTIING, 'rounds', settings.rounds)
+    socketService.emit(GameEvent.CHANGE_SETTIING, 'drawTime', settings.drawTime)
+    socketService.emit(GameEvent.CHANGE_SETTIING, 'players', settings.maxPlayers)
+    socketService.emit(GameEvent.CHANGE_SETTIING, 'language', settings.language)
+    socketService.emit(GameEvent.CHANGE_SETTIING, 'wordCount', settings.wordCount)
+    socketService.emit(GameEvent.CHANGE_SETTIING, 'hints', settings.hints ? 1 : 0)
+    socketService.emit(GameEvent.CHANGE_SETTIING, 'customWords', customWordsArray)
+    socketService.emit(GameEvent.CHANGE_SETTIING, 'onlyCustomWords', settings.onlyCustomWords)
 
     // Simulate save delay
     await new Promise((resolve) => setTimeout(resolve, 500))

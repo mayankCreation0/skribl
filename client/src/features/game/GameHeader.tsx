@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EndTurnData, GameEvent, GameState, Room } from "../../types";
 import { socket } from "../../services/socket";
 import { useRoom } from "../../context/RoomContext";
@@ -10,18 +10,21 @@ import { cn } from "../../utils/utils";
 import { voiceService } from "../../services/voiceService";
 import { ThemeToggle } from "../../components/common/ThemeToggle";
 import MusicPlayerModal from "../../components/common/MusicPlayerModal";
+import socketService from "../../services/socket";
+import { useMusicStore } from "../../store/musicStore";
 
 const GameHeader = () => {
   const [word, setWord] = useState<string | number[]>("");
-  const [interval, startInterval] = useState<NodeJS.Timeout | null>(null);
-  const { settings, currentRound, me } = useRoom();
-  const [timer, setTimer] = useState<number>(settings.drawTime);
+  const { settings, currentRound, me, phaseEndsAtMs } = useRoom();
+  const [timerEndAtServerMs, setTimerEndAtServerMs] = useState<number | null>(null);
   const [hintLetters, setHintLetters] = useState<
     { letter: string; index: number }[]
   >([]);
   const [showPauseModal, setShowPauseModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showMusicPlayer, setShowMusicPlayer] = useState(false);
+  // Keep global state wired (navbar icon is removed on mobile game header)
+  useMusicStore((s) => s.isPlaying);
   const isMobile = useIsMobile();
   const navigate = useNavigate();
 
@@ -29,39 +32,55 @@ const GameHeader = () => {
   const totalScore = me?.score || 0;
 
 
+  const setTimerFromServer = (payload: {
+    timeSeconds?: number;
+    timerStartedAtMs?: number;
+    phaseEndsAtMs?: number;
+  }) => {
+    if (typeof payload.phaseEndsAtMs === "number") {
+      setTimerEndAtServerMs(payload.phaseEndsAtMs);
+      return;
+    }
+
+    const timeSeconds = typeof payload.timeSeconds === "number" ? payload.timeSeconds : settings.drawTime;
+    const startAt = typeof payload.timerStartedAtMs === "number"
+      ? payload.timerStartedAtMs
+      : socketService.getServerNowMs();
+    setTimerEndAtServerMs(startAt + timeSeconds * 1000);
+  };
+
   function initTimer({
     word,
     time,
+    timerStartedAtMs,
+    phaseEndsAtMs,
   }: {
     word: string | number[];
     time: number;
+    timerStartedAtMs?: number;
+    phaseEndsAtMs?: number;
   }) {
-    if (interval) clearInterval(interval);
-    setTimer(time);
-    startInterval(
-      setInterval(() => {
-        setTimer((e) => (e > 0 ? e - 1 : e));
-      }, 1000)
-    );
+    setTimerFromServer({ timeSeconds: time, timerStartedAtMs, phaseEndsAtMs });
 
     setWord(word);
     setHintLetters([]);
   }
-  function initTimerForWord({ time }: { time: number }) {
-    if (interval) clearInterval(interval);
-    setTimer(time);
-
-    startInterval(
-      setInterval(() => {
-        setTimer((e) => (e > 0 ? e - 1 : e));
-      }, 1000)
-    );
+  function initTimerForWord({
+    time,
+    timerStartedAtMs,
+    phaseEndsAtMs,
+  }: {
+    time: number;
+    timerStartedAtMs?: number;
+    phaseEndsAtMs?: number;
+  }) {
+    setTimerFromServer({ timeSeconds: time, timerStartedAtMs, phaseEndsAtMs });
     setHintLetters([]);
   }
 
   function endTurn(_room: Room, data: EndTurnData) {
     setWord("");
-    setTimer(data.time);
+    setTimerFromServer({ timeSeconds: data.time });
   }
 
   function hintLetter(data: { letter: string; index: number }) {
@@ -71,15 +90,18 @@ const GameHeader = () => {
   function gameStateUpdate({
     gameState,
   }: {
-    gameState: GameState & { time: number };
+    gameState: GameState & {
+      time: number;
+      timerStartedAtMs?: number;
+      serverNowMs?: number;
+      phaseEndsAtMs?: number;
+    };
   }) {
-    if (interval) clearInterval(interval);
-    setTimer(gameState.time);
-    startInterval(
-      setInterval(() => {
-        setTimer((e) => (e > 0 ? e - 1 : e));
-      }, 1000)
-    );
+    setTimerFromServer({
+      timeSeconds: gameState.time,
+      timerStartedAtMs: gameState.timerStartedAtMs,
+      phaseEndsAtMs: gameState.phaseEndsAtMs,
+    });
     setWord(gameState.word);
     setHintLetters(gameState.hintLetters ?? []);
   }
@@ -104,7 +126,32 @@ const GameHeader = () => {
       socket.off(GameEvent.GUESS_HINT, hintLetter);
       socket.off(GameEvent.GAME_STATE, gameStateUpdate);
     };
-  });
+  // IMPORTANT: register socket listeners once (avoids duplicated intervals / fast timers)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // IMPORTANT: On reconnect/mid-join, socket events can fire before GameHeader mounts.
+  // RoomContext persists the authoritative phaseEndsAtMs, so use it as a fallback source.
+  useEffect(() => {
+    if (typeof phaseEndsAtMs === "number") {
+      setTimerEndAtServerMs(phaseEndsAtMs);
+    }
+  }, [phaseEndsAtMs]);
+
+  // Render tick: keep UI updated without drifting timer
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    const t = setInterval(() => setTick((v) => v + 1), 250)
+    return () => clearInterval(t)
+  }, [])
+
+  // Compute on every tick so the UI countdown updates smoothly.
+  // (Avoid useMemo here; otherwise it won't recompute on re-render unless deps change.)
+  const timer = (() => {
+    if (!timerEndAtServerMs) return settings.drawTime
+    const msLeft = timerEndAtServerMs - socketService.getServerNowMs()
+    return Math.max(0, Math.ceil(msLeft / 1000))
+  })()
 
   function renderWord() {
     if (typeof word === "string") return <span>{word}</span>; // Show full word for drawer
@@ -210,7 +257,7 @@ const GameHeader = () => {
   if (isMobile) {
     return (
       <>
-        <div className="w-full bg-background/80 backdrop-blur-md border-b border-border px-3 py-2 z-50 shrink-0 flex items-center justify-between shadow-sm">
+        <div className="w-full bg-gradient-to-r from-purple-500/10 via-pink-500/10 to-blue-500/10 dark:from-purple-900/20 dark:via-pink-900/20 dark:to-blue-900/20 backdrop-blur-md border-b border-white/20 dark:border-white/10 px-3 py-2 z-50 shrink-0 flex items-center justify-between shadow-sm">
           {/* Left: Timer - Reduced Size */}
           <div className={cn(
             "flex flex-col items-center justify-center w-12 h-12 rounded-xl transition-colors duration-300",
@@ -241,18 +288,11 @@ const GameHeader = () => {
             </div>
           </div>
 
-          {/* Right: Music & Settings Menu - Reduced Size */}
-          <div className="flex items-center gap-1">
-            <button 
-              onClick={() => setShowMusicPlayer(true)}
-              className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-purple-100 dark:hover:bg-purple-900/30 transition-colors"
-              title="Music Player"
-            >
-              <Music className="h-4 w-4 text-purple-600 dark:text-purple-400" />
-            </button>
+          {/* Right: Settings only (Settings modal includes Music + Theme) */}
+          <div className="flex items-center gap-1.5">
             <button 
               onClick={handleSettingsClick}
-              className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-accent transition-colors"
+              className="h-9 w-9 flex items-center justify-center rounded-xl bg-white/40 dark:bg-black/30 border border-white/30 dark:border-white/10 hover:bg-white/60 dark:hover:bg-black/40 transition-colors"
             >
               <Settings className="h-5 w-5 text-foreground" />
             </button>

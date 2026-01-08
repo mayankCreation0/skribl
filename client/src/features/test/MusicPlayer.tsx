@@ -528,7 +528,7 @@ export default function MusicPlayer() {
               {audioUrl.includes('preview') || audioUrl.includes('jiotunepreview') ? (
                 <div className="mb-2 p-2 bg-yellow-500/10 border border-yellow-500 rounded text-yellow-600 dark:text-yellow-400 text-xs">
                   ⚠️ <strong>Preview Only:</strong> This is a 15-30 second preview. 
-                  {song.more_info?.encrypted_media_url || selectedSong?.more_info?.encrypted_media_url ? (
+                  {selectedSong?.more_info?.encrypted_media_url ? (
                     <span> Trying to decrypt for full song...</span>
                   ) : (
                     <span> Full song URL not available in search results.</span>

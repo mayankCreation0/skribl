@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { socket } from "../../services/socket";
+import socketService, { socket } from "../../services/socket";
 import { GameEvent } from "../../types";
 
 export default function GuessInput() {
@@ -7,7 +7,8 @@ export default function GuessInput() {
   // const { currentPlayer, me, myTurn } = useRoom();
   const handleSend = () => {
     if (guess.trim()) {
-      socket.emit(GameEvent.GUESS, { guess });
+      socketService.connect();
+      socketService.emit(GameEvent.GUESS, { guess });
       setGuess("");
     }
   };
