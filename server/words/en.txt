@@ -290,7 +290,7 @@ Zombie
 policy
 heaven
 cubit
-McDonald's
+McDonalds
 difference
 fuel tank
 orchestra
@@ -2437,7 +2437,7 @@ achievement
 birthday candle
 eighth note
 people
-crow's nest
+crow nest
 straw
 trilogy
 key
