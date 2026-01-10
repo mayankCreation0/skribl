@@ -37,6 +37,7 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
     initiatorName: string;
     targetPlayerName: string;
     targetPlayerId: string;
+    voteEndsAt?: number;
   } | null>(null);
   const isHost = room.creator === socketId;
   const isGameStarted = room.gameState.roomState !== RoomState.NOT_STARTED;
@@ -175,23 +176,23 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
       }));
     };
 
-    const handleVoteKickInitiated = (data: { 
+    const handleVoteKickInitiated = (data: {
       initiatorId: string;
       initiatorName: string;
       targetId: string;
       targetName: string;
+      voteEndsAt?: number;
+      voteDurationMs?: number;
     }) => {
       console.log('🗳️ Vote kick initiated:', data);
-      // Show modal for all users except the initiator (they already voted by initiating)
-      // But DO show it to the target player so they can vote too
-      if (socketId !== data.initiatorId) {
-        setVoteKickModal({
-          isOpen: true,
-          initiatorName: data.initiatorName,
-          targetPlayerName: data.targetName,
-          targetPlayerId: data.targetId,
-        });
-      }
+      // Show modal for all users (including initiator, so they can see the timer)
+      setVoteKickModal({
+        isOpen: true,
+        initiatorName: data.initiatorName,
+        targetPlayerName: data.targetName,
+        targetPlayerId: data.targetId,
+        voteEndsAt: data.voteEndsAt,
+      });
     };
 
     const handleKicked = () => {
@@ -859,6 +860,7 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
           isOpen={voteKickModal.isOpen}
           initiatorName={voteKickModal.initiatorName}
           targetPlayerName={voteKickModal.targetPlayerName}
+          voteEndsAt={voteKickModal.voteEndsAt}
           onVote={handleVote}
           onClose={handleCloseVoteModal}
         />

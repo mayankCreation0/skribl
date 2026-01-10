@@ -104,6 +104,18 @@ export const useGameFlow = () => {
       socket.disconnect();
     }
 
+    function handleAfkKicked(data: { message: string }) {
+      console.log("😴 Kicked for inactivity:", data.message);
+      alert(`You were removed from the room: ${data.message}`);
+      setRoom(null);
+      setShowLobby(false);
+      setShowGame(false);
+      // Redirect to home page
+      setTimeout(() => {
+        window.location.href = "/";
+      }, 100);
+    }
+
     function handlePlayerLeft() {
       if (room) {
         console.log("👋 Left room");
@@ -127,6 +139,7 @@ export const useGameFlow = () => {
     socket.on(GameEvent.PLAYER_DISCONNECTED, handlePlayerDisconnectedEvent);
     socket.on(GameEvent.PLAYER_RECONNECTED, handlePlayerReconnectedEvent);
     socket.on(GameEvent.KICKED, handleKicked);
+    socket.on("afk_kicked", handleAfkKicked);
     socket.on(GameEvent.PLAYER_LEFT, handlePlayerLeft);
 
     return () => {
@@ -136,6 +149,7 @@ export const useGameFlow = () => {
       socket.off(GameEvent.PLAYER_DISCONNECTED, handlePlayerDisconnectedEvent);
       socket.off(GameEvent.PLAYER_RECONNECTED, handlePlayerReconnectedEvent);
       socket.off(GameEvent.KICKED, handleKicked);
+      socket.off("afk_kicked", handleAfkKicked);
       socket.off(GameEvent.PLAYER_LEFT, handlePlayerLeft);
     };
   }, [room, handleRoomJoin, handleGameStarted, handleReconnected]);

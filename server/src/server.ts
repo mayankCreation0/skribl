@@ -11,6 +11,14 @@ import { config, getAllowedOrigins } from "./config/env";
 import { setupAdminRoutes } from "./routes/admin";
 import { setupWordsRoutes } from "./routes/words";
 import { logger } from "./config/logger";
+import { startReconnectionCleanup, stopReconnectionCleanup } from "./utils/reconnectionCleanup";
+import { startAfkCleanup, stopAfkCleanup } from "./utils/afkCleanup";
+import { 
+  startRedisHealthMonitoring, 
+  stopRedisHealthMonitoring, 
+  getHealthHistory, 
+  getHealthStats 
+} from "./utils/redisMonitoring";
 
 const app = express();
 const server = http.createServer(app);
@@ -51,19 +59,73 @@ app.use(
 app.use(express.json({ limit: "10kb" })); // Limit JSON body size to 10KB
 app.use(express.urlencoded({ extended: true, limit: "10kb" })); // Limit URL-encoded data
 
-// Basic health check endpoint for Cloud Run
-app.get("/health", (req, res) => {
-  res.status(200).json({ 
-    status: "ok", 
-    uptime: process.uptime(),
-    timestamp: new Date().toISOString(),
-    config: {
-      reconnection: {
-        timeoutSeconds: config.RECONNECTION_TIMEOUT_SECONDS,
-        ttlSeconds: config.RECONNECTION_TTL_SECONDS,
+// Comprehensive health check endpoint for Cloud Run and monitoring
+app.get("/health", async (req, res) => {
+  try {
+    const { getRedisHealth } = await import("./utils/redis");
+    const redisHealth = await getRedisHealth();
+    
+    // Determine overall health status
+    const isHealthy = redisHealth.ready || redisHealth.mode === "in-memory";
+    const statusCode = isHealthy ? 200 : 503;
+    
+    // Calculate memory usage
+    const memUsage = process.memoryUsage();
+    
+    const healthStatus = {
+      status: isHealthy ? "healthy" : "degraded",
+      timestamp: new Date().toISOString(),
+      uptime: process.uptime(),
+      
+      // Redis health
+      redis: redisHealth,
+      
+      // Process health
+      process: {
+        pid: process.pid,
+        memory: {
+          rss: `${Math.round(memUsage.rss / 1024 / 1024)}MB`,
+          heapUsed: `${Math.round(memUsage.heapUsed / 1024 / 1024)}MB`,
+          heapTotal: `${Math.round(memUsage.heapTotal / 1024 / 1024)}MB`,
+          external: `${Math.round(memUsage.external / 1024 / 1024)}MB`,
+        },
+        cpu: process.cpuUsage(),
       },
-    },
-  });
+      
+      // Configuration
+      config: {
+        nodeEnv: config.NODE_ENV,
+        reconnection: {
+          timeoutSeconds: config.RECONNECTION_TIMEOUT_SECONDS,
+          ttlSeconds: config.RECONNECTION_TTL_SECONDS,
+        },
+        afk: {
+          timeoutSeconds: config.AFK_TIMEOUT_SECONDS,
+          checkIntervalSeconds: config.AFK_CHECK_INTERVAL_SECONDS,
+        },
+        room: {
+          ttlSeconds: config.ROOM_TTL_SECONDS,
+          maxPlayersPerRoom: config.MAX_PLAYERS_PER_ROOM,
+        },
+      },
+      
+      // Version info
+      version: {
+        node: process.version,
+        platform: process.platform,
+        arch: process.arch,
+      },
+    };
+    
+    res.status(statusCode).json(healthStatus);
+  } catch (error) {
+    logger.error("Health check failed", { error });
+    res.status(503).json({
+      status: "error",
+      timestamp: new Date().toISOString(),
+      error: error instanceof Error ? error.message : "Unknown error",
+    });
+  }
 });
 
 // Root endpoint
@@ -73,6 +135,120 @@ app.get("/", (req, res) => {
     version: "1.0.0",
     status: "running"
   });
+});
+
+// Liveness probe - simple check that server is running
+// Used by Cloud Run / Kubernetes to restart unhealthy instances
+app.get("/health/live", (req, res) => {
+  res.status(200).json({ 
+    status: "alive",
+    timestamp: new Date().toISOString(),
+    uptime: process.uptime(),
+  });
+});
+
+// Readiness probe - check if server can handle requests
+// Used by Cloud Run / Kubernetes to route traffic
+app.get("/health/ready", async (req, res) => {
+  try {
+    const { getRedisHealth } = await import("./utils/redis");
+    const redisHealth = await getRedisHealth();
+    
+    // Server is ready if Redis is connected OR in-memory fallback is working
+    const isReady = redisHealth.ready || redisHealth.mode === "in-memory";
+    
+    if (isReady) {
+      res.status(200).json({
+        status: "ready",
+        timestamp: new Date().toISOString(),
+        redis: {
+          mode: redisHealth.mode,
+          ready: redisHealth.ready,
+        },
+      });
+    } else {
+      res.status(503).json({
+        status: "not-ready",
+        timestamp: new Date().toISOString(),
+        reason: "Redis unavailable and in-memory fallback not ready",
+        redis: {
+          mode: redisHealth.mode,
+          ready: redisHealth.ready,
+          lastError: redisHealth.lastError,
+        },
+      });
+    }
+  } catch (error) {
+    logger.error("Readiness check failed", { error });
+    res.status(503).json({
+      status: "not-ready",
+      timestamp: new Date().toISOString(),
+      error: error instanceof Error ? error.message : "Unknown error",
+    });
+  }
+});
+
+// Redis-specific health check endpoint
+app.get("/health/redis", async (req, res) => {
+  try {
+    const { getRedisHealth } = await import("./utils/redis");
+    const redisHealth = await getRedisHealth();
+    
+    const statusCode = redisHealth.ready ? 200 : 503;
+    
+    res.status(statusCode).json({
+      status: redisHealth.ready ? "healthy" : "unhealthy",
+      timestamp: new Date().toISOString(),
+      details: redisHealth,
+    });
+  } catch (error) {
+    logger.error("Redis health check failed", { error });
+    res.status(503).json({
+      status: "error",
+      timestamp: new Date().toISOString(),
+      error: error instanceof Error ? error.message : "Unknown error",
+    });
+  }
+});
+
+// Redis health history endpoint
+app.get("/health/redis/history", (req, res) => {
+  try {
+    const limit = parseInt(req.query.limit as string) || 20;
+    const history = getHealthHistory(Math.min(limit, 100)); // Cap at 100
+    
+    res.status(200).json({
+      status: "ok",
+      timestamp: new Date().toISOString(),
+      history,
+      count: history.length,
+    });
+  } catch (error) {
+    logger.error("Failed to get Redis health history", { error });
+    res.status(500).json({
+      status: "error",
+      error: error instanceof Error ? error.message : "Unknown error",
+    });
+  }
+});
+
+// Redis health statistics endpoint
+app.get("/health/redis/stats", (req, res) => {
+  try {
+    const stats = getHealthStats();
+    
+    res.status(200).json({
+      status: "ok",
+      timestamp: new Date().toISOString(),
+      stats,
+    });
+  } catch (error) {
+    logger.error("Failed to get Redis health stats", { error });
+    res.status(500).json({
+      status: "error",
+      error: error instanceof Error ? error.message : "Unknown error",
+    });
+  }
 });
 
 // Audio API proxy endpoint to avoid CORS issues (autocomplete - quick search)
@@ -355,6 +531,9 @@ setupCommandLine(io);
 const PORT = config.PORT;
 const HOST = "0.0.0.0";
 
+// Store monitoring interval for cleanup
+let redisMonitoringInterval: NodeJS.Timeout;
+
 server.listen(PORT, HOST, function () {
   logger.info(`Server listening on ${HOST}:${PORT}`);
   logger.info("Reconnection configuration", {
@@ -365,6 +544,19 @@ server.listen(PORT, HOST, function () {
   });
   console.log(`listening on ${HOST}:${PORT}`);
   console.log(`📋 Reconnection settings: Timeout=${config.RECONNECTION_TIMEOUT_SECONDS}s, TTL=${config.RECONNECTION_TTL_SECONDS}s`);
+  console.log(`📋 AFK settings: Timeout=${config.AFK_TIMEOUT_SECONDS}s, Check interval=${config.AFK_CHECK_INTERVAL_SECONDS}s`);
+  
+  // Start reconnection cleanup worker (Cloud Run compatible)
+  startReconnectionCleanup(io);
+  logger.info("🔄 Reconnection cleanup worker started (Cloud Run compatible)");
+  
+  // Start AFK cleanup worker
+  startAfkCleanup(io);
+  logger.info("💤 AFK cleanup worker started");
+  
+  // Start Redis health monitoring (check every 30 seconds)
+  redisMonitoringInterval = startRedisHealthMonitoring(30000);
+  logger.info("🏥 Redis health monitoring started");
 });
 
 // Graceful shutdown
@@ -372,6 +564,19 @@ async function gracefulShutdown(signal: string) {
   logger.info(`${signal} received, closing server gracefully`);
   
   try {
+    // Stop cleanup workers
+    stopReconnectionCleanup();
+    logger.info("Reconnection cleanup worker stopped");
+    
+    stopAfkCleanup();
+    logger.info("AFK cleanup worker stopped");
+    
+    // Stop Redis health monitoring
+    if (redisMonitoringInterval) {
+      stopRedisHealthMonitoring(redisMonitoringInterval);
+      logger.info("Redis health monitoring stopped");
+    }
+    
     // Close Socket.IO
     io.close(() => {
       logger.info("Socket.IO closed");

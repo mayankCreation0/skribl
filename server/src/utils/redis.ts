@@ -160,6 +160,14 @@ export async function deleteRedisRoom(roomId: string): Promise<void> {
     // Delete from cache
     roomCache.delete(roomId);
 
+    // CRITICAL FIX: Clean up memory leaks when deleting room
+    // Import cleanup functions dynamically to avoid circular dependencies
+    const { clearDrawSaveTimer } = await import("../game/roomController");
+    const { clearRoomVoiceUsers } = await import("../socket/socketHandlers");
+    
+    clearDrawSaveTimer(roomId);
+    clearRoomVoiceUsers(roomId);
+
     if (!redisAvailable) {
       return await inMemory.deleteInMemoryRoom(roomId);
     }
@@ -169,7 +177,7 @@ export async function deleteRedisRoom(roomId: string): Promise<void> {
     pipeline.del(`${PUBLIC_ROOM_PREFIX}${roomId}`);
     await pipeline.exec();
     
-    logger.info("Room deleted from Redis", { roomId });
+    logger.info("Room deleted from Redis with cleanup", { roomId });
   } catch (error) {
     logger.error("Error deleting room from Redis:", { roomId, error });
     await inMemory.deleteInMemoryRoom(roomId);
@@ -319,7 +327,153 @@ export async function extendRoomTTL(roomId: string, isPrivate: boolean): Promise
 }
 
 /**
- * Get Redis client health status
+ * Get detailed Redis client health status
+ */
+export interface RedisHealthStatus {
+  available: boolean;
+  connected: boolean;
+  ready: boolean;
+  status: string;
+  mode: "redis" | "in-memory";
+  uptime: number | null;
+  url: string;
+  lastError?: string;
+  memory?: {
+    used: string;
+    peak: string;
+    fragmentation: number;
+  };
+  stats?: {
+    totalConnections: number;
+    commandsProcessed: string;
+    opsPerSec: number;
+  };
+  keyspace?: {
+    keys: number;
+    expires: number;
+  };
+}
+
+let lastRedisError: string | undefined;
+
+// Track last error for health reporting
+client.on("error", (err) => {
+  lastRedisError = err.message;
+});
+
+export async function getRedisHealth(): Promise<RedisHealthStatus> {
+  const baseStatus: RedisHealthStatus = {
+    available: redisAvailable,
+    connected: false,
+    ready: false,
+    status: "disconnected",
+    mode: redisAvailable ? "redis" : "in-memory",
+    uptime: null,
+    url: config.REDIS_URL.replace(/:[^:]*@/, ':***@'), // Hide password
+    lastError: lastRedisError,
+  };
+
+  if (!redisAvailable) {
+    const inMemoryStatus = inMemory.getInMemoryStatus();
+    return {
+      ...baseStatus,
+      connected: inMemoryStatus.connected,
+      ready: inMemoryStatus.ready,
+      status: "in-memory-fallback",
+    };
+  }
+
+  try {
+    baseStatus.status = client.status;
+    baseStatus.connected = client.status === "ready" || client.status === "connect";
+    baseStatus.ready = client.status === "ready";
+
+    // Get detailed Redis info if connected
+    if (baseStatus.ready) {
+      try {
+        const info = await client.info();
+        const infoObj = parseRedisInfo(info);
+
+        // Server uptime
+        baseStatus.uptime = parseInt(infoObj.Server?.uptime_in_seconds || "0", 10);
+
+        // Memory info
+        if (infoObj.Memory) {
+          baseStatus.memory = {
+            used: infoObj.Memory.used_memory_human || "0B",
+            peak: infoObj.Memory.used_memory_peak_human || "0B",
+            fragmentation: parseFloat(infoObj.Memory.mem_fragmentation_ratio || "1"),
+          };
+        }
+
+        // Stats
+        if (infoObj.Stats) {
+          baseStatus.stats = {
+            totalConnections: parseInt(infoObj.Stats.total_connections_received || "0", 10),
+            commandsProcessed: infoObj.Stats.total_commands_processed || "0",
+            opsPerSec: parseInt(infoObj.Stats.instantaneous_ops_per_sec || "0", 10),
+          };
+        }
+
+        // Keyspace (count of keys)
+        if (infoObj.Keyspace && infoObj.Keyspace.db0) {
+          const dbInfo = infoObj.Keyspace.db0;
+          const keysMatch = dbInfo.match(/keys=(\d+)/);
+          const expiresMatch = dbInfo.match(/expires=(\d+)/);
+          
+          baseStatus.keyspace = {
+            keys: keysMatch ? parseInt(keysMatch[1], 10) : 0,
+            expires: expiresMatch ? parseInt(expiresMatch[1], 10) : 0,
+          };
+        }
+
+        // Clear last error on successful connection
+        if (lastRedisError) {
+          lastRedisError = undefined;
+        }
+      } catch (infoError) {
+        logger.warn("Failed to get detailed Redis info", { error: infoError });
+        // Still return basic status even if INFO command fails
+      }
+    }
+
+    return baseStatus;
+  } catch (error) {
+    logger.error("Error getting Redis health", { error });
+    return {
+      ...baseStatus,
+      status: "error",
+      lastError: error instanceof Error ? error.message : "Unknown error",
+    };
+  }
+}
+
+/**
+ * Parse Redis INFO command output into structured object
+ */
+function parseRedisInfo(info: string): Record<string, Record<string, string>> {
+  const result: Record<string, Record<string, string>> = {};
+  let currentSection = "";
+
+  info.split("\r\n").forEach((line) => {
+    if (line.startsWith("#")) {
+      // Section header
+      currentSection = line.substring(2).trim();
+      result[currentSection] = {};
+    } else if (line.includes(":")) {
+      // Key-value pair
+      const [key, value] = line.split(":");
+      if (currentSection && key && value !== undefined) {
+        result[currentSection][key] = value;
+      }
+    }
+  });
+
+  return result;
+}
+
+/**
+ * Get basic Redis status (for backward compatibility)
  */
 export function getRedisStatus(): { connected: boolean; ready: boolean } {
   if (!redisAvailable) {

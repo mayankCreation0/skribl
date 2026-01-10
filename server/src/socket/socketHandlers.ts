@@ -44,6 +44,7 @@ import {
   removeSession 
 } from "../utils/sessionManager";
 import { transferHost } from "../utils/hostTransfer";
+import { updatePlayerActivity, clearPlayerActivity } from "../utils/afkCleanup";
 
 // Rate limiting per socket
 const socketRateLimits = new Map<string, { count: number; resetTime: number }>();
@@ -67,6 +68,17 @@ interface VoiceUserState {
   micEnabled: boolean;
 }
 const roomVoiceUsers = new Map<string, Map<string, VoiceUserState>>();
+
+/**
+ * Clean up voice users for a room (prevents memory leak)
+ * Call this when a room is deleted
+ */
+export function clearRoomVoiceUsers(roomId: string): void {
+  if (roomVoiceUsers.has(roomId)) {
+    roomVoiceUsers.delete(roomId);
+    logger.debug("Cleared voice users for room", { roomId });
+  }
+}
 
 function checkRateLimit(socketId: string): boolean {
   const now = Date.now();
@@ -134,6 +146,12 @@ setInterval(() => {
   for (const [socketId, limit] of guessRateLimits.entries()) {
     if (now > limit.resetTime) {
       guessRateLimits.delete(socketId);
+    }
+  }
+  // CRITICAL FIX: Clean up draw rate limits to prevent memory leak
+  for (const [socketId, limit] of drawRateLimits.entries()) {
+    if (now > limit.resetTime) {
+      drawRateLimits.delete(socketId);
     }
   }
 }, 60000); // Clean every minute
@@ -328,6 +346,10 @@ export function setupSocket(io: Server) {
             const room = await getRoomFromSocket(socket);
             if (room) {
               registerSession(auth.playerToken, socket.id, room.roomId);
+              
+              // Track player activity (for AFK detection)
+              await updatePlayerActivity(room.roomId, socket.id);
+              
               logger.info("JOIN_ROOM completed successfully", {
                 socketId: socket.id,
                 roomId: room.roomId,
@@ -403,6 +425,10 @@ export function setupSocket(io: Server) {
         }
 
         await startGame(room, io);
+        
+        // Track player activity
+        await updatePlayerActivity(room.roomId, socket.id);
+        
         logger.info("Game started successfully", { roomId: room.roomId, players: room.players.length });
       } catch (error) {
         logger.error("Error in START_GAME", { socketId: socket.id, error });
@@ -447,6 +473,11 @@ export function setupSocket(io: Server) {
             // Don't call flagSuspicious directly as it's private, just return
             return;
           }
+        }
+        
+        // Track player activity (for AFK detection)
+        if (room) {
+          await updatePlayerActivity(room.roomId, socket.id);
         }
         
         // Extract the actual drawing data (remove roomId from broadcast payload)
@@ -497,6 +528,11 @@ export function setupSocket(io: Server) {
     // DRAW CLEAR
     socket.on(GameEvent.DRAW_CLEAR, async () => {
       try {
+        const room = await getRoomFromSocket(socket);
+        if (room) {
+          // Track player activity (for AFK detection)
+          await updatePlayerActivity(room.roomId, socket.id);
+        }
         await handleDrawAction(socket, "CLEAR");
       } catch (error) {
         logger.error("Error in DRAW_CLEAR", { socketId: socket.id, error });
@@ -559,6 +595,9 @@ export function setupSocket(io: Server) {
         // Extend room TTL on activity
         await extendRoomTTL(room.roomId, room.isPrivate);
 
+        // Track player activity (for AFK detection)
+        await updatePlayerActivity(room.roomId, socket.id);
+
         // Determine if guess is correct (before processing)
         const player = room.players.find((e) => e.playerId === socket.id);
         const isCorrect =
@@ -581,9 +620,9 @@ export function setupSocket(io: Server) {
       try {
         if (typeof word !== "string" || !word.trim()) {
           socket.emit("error", "Invalid word selection");
-          logger.warn("Invalid word selection - empty or not string", { 
+          logger.warn("Invalid word selection - empty or not string", {
             socketId: socket.id,
-            word 
+            word
           });
           return;
         }
@@ -593,6 +632,9 @@ export function setupSocket(io: Server) {
           socket.emit("error", "Room not found");
           return;
         }
+        
+        // Track player activity (for AFK detection)
+        await updatePlayerActivity(room.roomId, socket.id);
 
         // Verify it's the current player's turn
         const currentPlayer = room.players[room.gameState.currentPlayer];
@@ -633,6 +675,11 @@ export function setupSocket(io: Server) {
       GameEvent.CHANGE_SETTIING, // Keep typo for backwards compatibility, will fix in types
       async (setting: keyof Settings, value: unknown) => {
         try {
+          const room = await getRoomFromSocket(socket);
+          if (room) {
+            // Track player activity (for AFK detection)
+            await updatePlayerActivity(room.roomId, socket.id);
+          }
           await handleSettingsChange(socket, io, setting, value);
         } catch (error) {
           logger.error("Error in CHANGE_SETTING", { socketId: socket.id, error });
@@ -765,187 +812,25 @@ export function setupSocket(io: Server) {
           const disconnectedSocketId = socket.id; // Store socket ID before disconnect
           const playerTokenForTimeout = auth.playerToken!; // Store token for timeout
           
-          logger.info("Player disconnected, scheduling timeout", {
+          logger.info("Player disconnected, reconnection data stored", {
             playerName: player.name,
             socketId: disconnectedSocketId,
             roomId: room.roomId,
             timeoutSeconds: config.RECONNECTION_TIMEOUT_SECONDS,
-            timeoutMs: config.RECONNECTION_TIMEOUT_SECONDS * 1000,
             ttlSeconds: config.RECONNECTION_TTL_SECONDS,
           });
           
-          setTimeout(async () => {
-            logger.info(`Timeout callback executing after ${config.RECONNECTION_TIMEOUT_SECONDS} seconds`, {
-              playerToken: playerTokenForTimeout,
-              socketId: disconnectedSocketId,
-              timeoutSeconds: config.RECONNECTION_TIMEOUT_SECONDS,
-              timeoutMs: config.RECONNECTION_TIMEOUT_SECONDS * 1000,
-              ttlSeconds: config.RECONNECTION_TTL_SECONDS,
-            });
-            
-            // Check if player reconnected by looking up their token
-            const reconnectionData = await getReconnectionData(playerTokenForTimeout);
-            
-            if (reconnectionData) {
-              logger.info("Reconnection data found - player did not reconnect", {
-                roomId: reconnectionData.roomId,
-                playerName: reconnectionData.playerData.name,
-                oldSocketId: disconnectedSocketId
-              });
-              
-              // Player never reconnected, remove them
-              let currentRoom = await getRedisRoom(reconnectionData.roomId);
-              if (currentRoom) {
-                // Find player by old socket ID (stored in playerData.playerId)
-                // Use the playerId from reconnection data as it's the authoritative source
-                const playerIdToRemove = reconnectionData.playerData.playerId || disconnectedSocketId;
-                const playerIndex = currentRoom.players.findIndex(
-                  (p) => p.playerId === playerIdToRemove
-                );
-                
-                logger.info("Searching for player in room", {
-                  roomId: currentRoom.roomId,
-                  socketId: disconnectedSocketId,
-                  playerIdToRemove: playerIdToRemove,
-                  playerIndex,
-                  totalPlayers: currentRoom.players.length,
-                  playerIds: currentRoom.players.map(p => p.playerId)
-                });
-                
-                if (playerIndex !== -1) {
-                  const removedPlayer = currentRoom.players[playerIndex];
-                  const wasHost = currentRoom.creator === playerIdToRemove;
-
-                  // If the disconnected player is currently the chooser/drawer, fix game flow BEFORE removal
-                  const isGameInProgress = currentRoom.gameState.currentRound !== 0;
-                  const isCurrentTurnPlayer =
-                    currentRoom.players[currentRoom.gameState.currentPlayer]?.playerId === playerIdToRemove;
-
-                  if (isGameInProgress && isCurrentTurnPlayer) {
-                    // If drawing is in progress, end the round immediately (drawer never returned).
-                    // If still choosing a word, restart word selection for the next player.
-                    if (currentRoom.gameState.roomState === RoomState.DRAWING) {
-                      await endRound(currentRoom.roomId, io, RounEndReason.LEFT);
-                      // Reload updated room state after endRound
-                      currentRoom = await getRedisRoom(currentRoom.roomId);
-                      if (!currentRoom) return;
-                    } else if (currentRoom.gameState.roomState === RoomState.CHOOSING_WORD) {
-                      // Stop the word-selection timeout and re-run nextRound for the new chooser after removal.
-                      const { clearTimers, nextRound } = await import("../game/roomController");
-                      clearTimers(currentRoom.roomId);
-                      // We'll call nextRound after we remove the player and fix indices.
-                    }
-                  }
-                  
-                  // Remove player from room
-                  currentRoom.players.splice(playerIndex, 1);
-
-                  // Keep currentPlayer index valid after removal (prevents wrong chooser/drawer names).
-                  if (currentRoom.players.length > 0) {
-                    if (playerIndex < currentRoom.gameState.currentPlayer) {
-                      currentRoom.gameState.currentPlayer -= 1;
-                    }
-                    if (currentRoom.gameState.currentPlayer >= currentRoom.players.length) {
-                      currentRoom.gameState.currentPlayer = 0;
-                    }
-                  }
-                  
-                  // If removed player was host, transfer host immediately BEFORE saving to Redis
-                  if (wasHost && currentRoom.isPrivate && currentRoom.players.length > 0) {
-                    await transferHost(currentRoom, io, playerIdToRemove);
-                    logger.info("Host transferred after grace period removal", {
-                      roomId: currentRoom.roomId,
-                      oldHost: playerIdToRemove,
-                      newHost: currentRoom.creator
-                    });
-                  }
-                  
-                  // If only 1 player remains in LOBBY (not started), clear auto-start timers
-                  // But DON'T end the game if it's in progress - let it continue!
-                  if (currentRoom.players.length === 1 && currentRoom.gameState.currentRound === 0) {
-                    // Only clear auto-start if game hasn't started yet
-                    const { clearAllRoomTimers } = await import("../game/roomController");
-                    clearAllRoomTimers(currentRoom.roomId);
-                    logger.info("Cleared auto-start timer after timeout: only 1 player in lobby", {
-                      roomId: currentRoom.roomId,
-                      remainingPlayer: currentRoom.players[0]?.name || 'unknown'
-                    });
-                  }
-                  // If game is in progress (currentRound >= 1), let it continue even with 1 player!
-                  
-                  await setRedisRoom(currentRoom.roomId, currentRoom);
-
-                  // If the room was stuck in CHOOSING_WORD because the chooser never returned, restart selection now.
-                  if (
-                    currentRoom.gameState.currentRound !== 0 &&
-                    currentRoom.gameState.roomState === RoomState.CHOOSING_WORD &&
-                    currentRoom.gameState.word === "" &&
-                    currentRoom.players.length > 0
-                  ) {
-                    const { nextRound } = await import("../game/roomController");
-                    await nextRound(currentRoom.roomId, io);
-                    // reload the room state since nextRound updates timerStartedAt
-                    const refreshed = await getRedisRoom(currentRoom.roomId);
-                    if (refreshed) currentRoom = refreshed;
-                  }
-                  
-                  logger.info("Emitting PLAYER_LEFT event", {
-                    playerName: removedPlayer.name,
-                    playerId: removedPlayer.playerId,
-                    roomId: currentRoom.roomId
-                  });
-                  
-                  // Emit PLAYER_LEFT event for UI updates
-                  io.to(currentRoom.roomId).emit(GameEvent.PLAYER_LEFT, removedPlayer);
-                  
-                  // Also emit JOINED_ROOM to sync all clients with authoritative room state
-                  // This ensures host transfer, player removal, and game state reset are reflected immediately
-                  io.to(currentRoom.roomId).emit(GameEvent.JOINED_ROOM, currentRoom);
-                  
-                  logger.info("Player removed after grace period", {
-                    playerName: removedPlayer.name,
-                    socketId: disconnectedSocketId,
-                    roomId: currentRoom.roomId,
-                    wasHost,
-                    remainingPlayers: currentRoom.players.length,
-                    newHost: currentRoom.creator
-                  });
-                  
-                  // Auto-delete room if no players remaining
-                  if (currentRoom.players.length === 0) {
-                    // Clear all timers before deleting room
-                    const { clearAllRoomTimers } = await import("../game/roomController");
-                    clearAllRoomTimers(currentRoom.roomId);
-                    await deleteRedisRoom(currentRoom.roomId);
-                    logger.info("Room deleted - no players remaining", {
-                      roomId: currentRoom.roomId
-                    });
-                  }
-                } else {
-                  logger.warn("Player not found in room during timeout callback", {
-                    roomId: currentRoom.roomId,
-                    socketId: disconnectedSocketId,
-                    playerIdToRemove: playerIdToRemove,
-                    playersInRoom: currentRoom.players.map(p => ({ id: p.playerId, name: p.name }))
-                  });
-                }
-              } else {
-                logger.warn("Room not found during timeout callback", {
-                  roomId: reconnectionData.roomId
-                });
-              }
-              
-              // Clear reconnection data
-              await clearReconnectionData(playerTokenForTimeout);
-            } else {
-              logger.info("Reconnection data not found - player already reconnected or data expired", {
-                playerToken: playerTokenForTimeout
-              });
-            }
-          }, config.RECONNECTION_TIMEOUT_SECONDS * 1000); // Kick player after timeout (must be < RECONNECTION_TTL)
+          // NOTE: Player removal after timeout is handled by the reconnectionCleanup worker
+          // This is Cloud Run compatible - the worker checks Redis periodically for expired reconnection data
+          // The old setTimeout approach didn't work on Cloud Run because timers are lost on instance restarts
         } else {
           // Not in a game or no token, remove immediately
           await handlePlayerLeft(socket, io);
+        }
+
+        // Clear AFK activity tracking for this player
+        if (room) {
+          await clearPlayerActivity(room.roomId, socket.id);
         }
 
         // Clean up voice users - remove from all rooms

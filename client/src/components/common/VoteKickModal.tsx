@@ -1,11 +1,13 @@
 import { motion } from "framer-motion";
-import { ThumbsUp, ThumbsDown, X } from "lucide-react";
+import { ThumbsUp, ThumbsDown, X, Clock } from "lucide-react";
 import { cn } from "@/utils/utils";
+import { useEffect, useState } from "react";
 
 interface VoteKickModalProps {
   isOpen: boolean;
   initiatorName: string;
   targetPlayerName: string;
+  voteEndsAt?: number; // Timestamp when voting ends
   onVote: (vote: 'upvote' | 'downvote') => void;
   onClose: () => void;
 }
@@ -14,15 +16,43 @@ export function VoteKickModal({
   isOpen,
   initiatorName,
   targetPlayerName,
+  voteEndsAt,
   onVote,
   onClose,
 }: VoteKickModalProps) {
+  const [timeRemaining, setTimeRemaining] = useState<number>(5);
+  const [hasVoted, setHasVoted] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen || !voteEndsAt) return;
+
+    // Update countdown every 100ms for smooth animation
+    const interval = setInterval(() => {
+      const remaining = Math.max(0, voteEndsAt - Date.now());
+      setTimeRemaining(Math.ceil(remaining / 1000));
+
+      // Auto-close when time is up
+      if (remaining <= 0) {
+        clearInterval(interval);
+        if (!hasVoted) {
+          onClose();
+        }
+      }
+    }, 100);
+
+    return () => clearInterval(interval);
+  }, [isOpen, voteEndsAt, onClose, hasVoted]);
+
   if (!isOpen) return null;
 
   const handleVote = (vote: 'upvote' | 'downvote') => {
+    setHasVoted(true);
     onVote(vote);
     // Modal will close immediately after voting
   };
+
+  // Calculate progress percentage for the timer bar
+  const progress = voteEndsAt ? Math.max(0, Math.min(100, ((voteEndsAt - Date.now()) / 5000) * 100)) : 100;
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm">
@@ -31,8 +61,21 @@ export function VoteKickModal({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.9, y: 20 }}
         transition={{ duration: 0.2 }}
-        className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl max-w-md w-full mx-4 p-6 border-2 border-gray-200 dark:border-gray-700"
+        className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl max-w-md w-full mx-4 p-6 border-2 border-gray-200 dark:border-gray-700 relative"
       >
+        {/* Timer Progress Bar */}
+        <div className="absolute top-0 left-0 right-0 h-1 bg-gray-200 dark:bg-gray-700 rounded-t-2xl overflow-hidden">
+          <motion.div
+            className={cn(
+              "h-full transition-colors",
+              timeRemaining <= 2 ? "bg-red-500" : "bg-blue-500"
+            )}
+            initial={{ width: "100%" }}
+            animate={{ width: `${progress}%` }}
+            transition={{ duration: 0.1, ease: "linear" }}
+          />
+        </div>
+
         {/* Close Button */}
         <button
           onClick={onClose}
@@ -42,7 +85,7 @@ export function VoteKickModal({
         </button>
 
         {/* Header */}
-        <div className="text-center mb-6">
+        <div className="text-center mb-6 mt-2">
           <div className="w-16 h-16 mx-auto mb-4 bg-red-100 dark:bg-red-900/30 rounded-full flex items-center justify-center">
             <svg
               className="w-8 h-8 text-red-600 dark:text-red-400"
@@ -61,11 +104,24 @@ export function VoteKickModal({
           <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
             Vote to Kick Player
           </h2>
-          <p className="text-gray-600 dark:text-gray-400">
+          <p className="text-gray-600 dark:text-gray-400 mb-3">
             <span className="font-semibold text-gray-900 dark:text-white">{initiatorName}</span>
             {" "}wants to kick{" "}
             <span className="font-semibold text-red-600 dark:text-red-400">{targetPlayerName}</span>
           </p>
+          {/* Timer Display */}
+          <div className="flex items-center justify-center gap-2 text-sm">
+            <Clock className={cn(
+              "w-4 h-4",
+              timeRemaining <= 2 ? "text-red-500" : "text-blue-500"
+            )} />
+            <span className={cn(
+              "font-bold",
+              timeRemaining <= 2 ? "text-red-500" : "text-blue-500"
+            )}>
+              {timeRemaining}s remaining
+            </span>
+          </div>
         </div>
 
         {/* Vote Buttons */}
@@ -115,7 +171,7 @@ export function VoteKickModal({
 
         {/* Info Text */}
         <p className="text-xs text-center text-gray-500 dark:text-gray-400 mt-4">
-          Vote will close automatically after you select
+          Voting ends in {timeRemaining} seconds. Vote now or abstain.
         </p>
       </motion.div>
     </div>

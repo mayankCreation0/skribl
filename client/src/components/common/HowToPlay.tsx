@@ -103,7 +103,7 @@ export default function HowToPlay() {
                 <motion.img
                   src={steps[currentStep].svg}
                   alt={steps[currentStep].title}
-                  className="w-40 h-40 mb-4 object-contain"
+                  className="w-40 h-40 mb-4 object-contain [filter:invert(1)_brightness(0)_saturate(100%)] dark:[filter:none]"
                   animate={{
                     y: [0, -10, 0],
                     scale: [1, 1.05, 1],
@@ -190,7 +190,7 @@ export default function HowToPlay() {
                 <motion.img
                   src={step.svg}
                   alt={step.title}
-                  className="w-32 h-32 object-contain"
+                  className="w-32 h-32 object-contain [filter:invert(1)_brightness(0)_saturate(100%)] dark:[filter:none]"
                   animate={{
                     y: [0, -8, 0],
                     rotate: [-2, 2, -2],

@@ -41,11 +41,26 @@ import { logger } from "../config/logger";
 const roomDrawSaveTimers = new Map<string, NodeJS.Timeout>();
 const DRAW_SAVE_INTERVAL = 2000; // Save every 2 seconds
 
+/**
+ * Clean up drawing save timer for a room (prevents memory leak)
+ */
+export function clearDrawSaveTimer(roomId: string): void {
+  const timer = roomDrawSaveTimers.get(roomId);
+  if (timer) {
+    clearTimeout(timer);
+    roomDrawSaveTimers.delete(roomId);
+    logger.debug("Cleared draw save timer", { roomId });
+  }
+}
+
 const timers = new Map();
 const hintTimers = new Map();
 
 // This is for new game on public rooms
 const startGameTimers = new Map();
+
+// Track vote kick timers
+const voteKickTimers = new Map<string, NodeJS.Timeout>();
 
 export function clearTimers(roomId: string) {
   const timer = timers.get(roomId);
@@ -60,13 +75,24 @@ export function clearTimers(roomId: string) {
   }
 }
 
-// Helper function to clear all timers including startGameTimers
+// Helper function to clear vote kick timer
+export function clearVoteKickTimer(roomId: string) {
+  const timer = voteKickTimers.get(roomId);
+  if (timer) {
+    clearTimeout(timer);
+    voteKickTimers.delete(roomId);
+    logger.debug("Cleared vote kick timer", { roomId });
+  }
+}
+
+// Helper function to clear all timers including startGameTimers and voteKickTimers
 export function clearAllRoomTimers(roomId: string) {
   clearTimers(roomId);
   if (startGameTimers.has(roomId)) {
     clearTimeout(startGameTimers.get(roomId));
     startGameTimers.delete(roomId);
   }
+  clearVoteKickTimer(roomId);
 }
 
 export async function startGame(room: Room, io: Server) {
@@ -117,9 +143,30 @@ export async function endRound(
     return;
   }
 
-  // Set flag to indicate round is ending
-  room.gameState.isRoundEnding = true;
-  await setRedisRoom(roomId, room);
+  // CRITICAL FIX: Atomic lock to prevent race condition
+  // Try to acquire a lock using Redis SETNX
+  const lockKey = `lock:endRound:${roomId}`;
+  const { redisClient } = await import("../utils/redis");
+  let lockAcquired = false;
+  
+  try {
+    // Try to set the lock with a 10-second expiry (in case of crash)
+    lockAcquired = (await redisClient.set(lockKey, "1", "EX", 10, "NX")) === "OK";
+    
+    if (!lockAcquired) {
+      logger.info("Could not acquire endRound lock, another process is handling it", {
+        roomId,
+        reason,
+      });
+      return;
+    }
+
+    // Lock acquired, proceed with round ending
+    logger.debug("Acquired endRound lock", { roomId });
+
+    // Set flag to indicate round is ending (for in-process checks)
+    room.gameState.isRoundEnding = true;
+    await setRedisRoom(roomId, room);
 
   clearTimers(room.roomId);
   if (reason === RounEndReason.LEFT && room.players.length === 2) {
@@ -151,43 +198,57 @@ export async function endRound(
     return { ...e, guessed: false, guessedAt: null };
   });
   
-  // Reset flag after round ending is complete
-  room.gameState.isRoundEnding = false;
-  await setRedisRoom(roomId, room);
+    // Reset flag after round ending is complete
+    room.gameState.isRoundEnding = false;
+    await setRedisRoom(roomId, room);
 
-  io.to(room.roomId).emit(GameEvent.TURN_END, room, {
-    word: room.gameState.word,
-    reason,
-    time: END_ROUND_TIME,
-  });
+    io.to(room.roomId).emit(GameEvent.TURN_END, room, {
+      word: room.gameState.word,
+      reason,
+      time: END_ROUND_TIME,
+    });
 
-  // Persist an explicit intermission phase so reconnecting / late-joining players
-  // see the same "word reveal" screen and timer, rather than jumping into CHOOSING_WORD.
-  room.gameState.roomState = RoomState.GUESSED;
-  room.gameState.timerStartedAt = new Date();
-  room.gameState.phaseDurationSec = END_ROUND_TIME;
-  room.gameState.phaseEndsAtMs = Date.now() + END_ROUND_TIME * 1000;
-  await setRedisRoom(roomId, room);
+    // Persist an explicit intermission phase so reconnecting / late-joining players
+    // see the same "word reveal" screen and timer, rather than jumping into CHOOSING_WORD.
+    room.gameState.roomState = RoomState.GUESSED;
+    room.gameState.timerStartedAt = new Date();
+    room.gameState.phaseDurationSec = END_ROUND_TIME;
+    room.gameState.phaseEndsAtMs = Date.now() + END_ROUND_TIME * 1000;
+    await setRedisRoom(roomId, room);
 
-  // Continue the game even with 1 player - no player count check!
-  // Let the game continue regardless of how many players remain
+    // Continue the game even with 1 player - no player count check!
+    // Let the game continue regardless of how many players remain
 
-  const roundEndTimer = setTimeout(async () => {
-    const currentRoom = await getRedisRoom(roomId);
-    if (!currentRoom) {
-      logger.info("Room not found during round end timer", { roomId });
-      return;
+    const roundEndTimer = setTimeout(async () => {
+      const currentRoom = await getRedisRoom(roomId);
+      if (!currentRoom) {
+        logger.info("Room not found during round end timer", { roomId });
+        return;
+      }
+      
+      // Check if all rounds completed
+      if (currentRoom.gameState.currentRound > currentRoom.settings.rounds) {
+        return await endGame(roomId, io);
+      }
+      
+      // Continue to next round regardless of player count
+      await nextRound(roomId, io);
+    }, END_ROUND_TIME * 1000);
+    timers.set(roomId, roundEndTimer); // Track the timer
+  } catch (error) {
+    logger.error("Error in endRound", { roomId, reason, error });
+    throw error;
+  } finally {
+    // Always release the lock, even if there was an error
+    if (lockAcquired) {
+      try {
+        await redisClient.del(lockKey);
+        logger.debug("Released endRound lock", { roomId });
+      } catch (unlockError) {
+        logger.error("Failed to release endRound lock", { roomId, error: unlockError });
+      }
     }
-    
-    // Check if all rounds completed
-    if (currentRoom.gameState.currentRound > currentRoom.settings.rounds) {
-      return await endGame(roomId, io);
-    }
-    
-    // Continue to next round regardless of player count
-    await nextRound(roomId, io);
-  }, END_ROUND_TIME * 1000);
-  timers.set(roomId, roundEndTimer); // Track the timer
+  }
 }
 
 export async function guessWord(
@@ -1126,6 +1187,9 @@ export async function handleVoteKick(
     return;
   }
 
+  const VOTE_DURATION_MS = 5000; // 5 seconds
+  const voteEndsAt = Date.now() + VOTE_DURATION_MS;
+
   // Initialize new vote kick with initiator's vote as "upvote" (they want to kick)
   room.activeVoteKick = {
     targetPlayerId: playerId,
@@ -1136,21 +1200,51 @@ export async function handleVoteKick(
 
   await setRedisRoom(room.roomId, room);
 
-  // Notify all players about the vote kick
+  // Notify all players about the vote kick with timer info
   io.to(room.roomId).emit(GameEvent.VOTE_KICK_INITIATED, {
     initiatorId: socket.id,
     initiatorName: initiator.name,
     targetId: playerId,
     targetName: targetPlayer.name,
+    voteEndsAt, // Send timestamp when voting ends
+    voteDurationMs: VOTE_DURATION_MS,
   });
+
+  // Set up 5-second timer to auto-finalize the vote
+  const timer = setTimeout(async () => {
+    // Fetch the latest room state
+    const updatedRoom = await getRedisRoom(room.roomId);
+    if (!updatedRoom || !updatedRoom.activeVoteKick) {
+      logger.debug("Vote kick already finalized or room deleted", { roomId: room.roomId });
+      return;
+    }
+
+    // Only finalize if this is still the same vote kick
+    if (updatedRoom.activeVoteKick.targetPlayerId === playerId) {
+      logger.info("Auto-finalizing vote kick after 5 seconds", {
+        roomId: room.roomId,
+        target: targetPlayer.name,
+        totalVotes: Object.keys(updatedRoom.activeVoteKick.votes).length,
+        totalPlayers: updatedRoom.players.length,
+      });
+      await finalizeVoteKick(updatedRoom, io);
+    }
+
+    // Clean up timer
+    voteKickTimers.delete(room.roomId);
+  }, VOTE_DURATION_MS);
+
+  // Store timer reference
+  voteKickTimers.set(room.roomId, timer);
 
   // Track metrics
   GameMetrics.trackVoteKick();
 
-  logger.info("Vote kick initiated", {
+  logger.info("Vote kick initiated with 5-second timer", {
     roomId: room.roomId,
     initiator: initiator.name,
     target: targetPlayer.name,
+    voteEndsAt,
   });
 }
 
@@ -1187,10 +1281,8 @@ export async function handleVoteKickCast(
     totalPlayers: room.players.length,
   });
 
-  // Check if all players have voted
-  if (totalVotes === room.players.length) {
-    await finalizeVoteKick(room, io);
-  }
+  // Note: We no longer finalize immediately when all players vote
+  // The 5-second timer will handle finalization
 }
 
 async function finalizeVoteKick(room: Room, io: Server) {
@@ -1232,14 +1324,15 @@ async function finalizeVoteKick(room: Room, io: Server) {
     // Remove player from room
     room.players = room.players.filter((e) => e.playerId !== targetPlayerId);
     
-    // If kicked player was host, transfer host to next player
-    if (wasHost && room.isPrivate && room.players.length > 0) {
+    // If kicked player was host, transfer host to next player (for both private and public rooms)
+    if (wasHost && room.players.length > 0) {
       const { transferHost } = await import("../utils/hostTransfer");
       await transferHost(room, io, targetPlayerId);
       logger.info("Host transferred after kick", {
         roomId: room.roomId,
         oldHost: targetPlayerId,
-        newHost: room.creator
+        newHost: room.creator,
+        isPrivate: room.isPrivate
       });
     }
     
