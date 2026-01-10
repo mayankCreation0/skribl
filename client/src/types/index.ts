@@ -24,7 +24,7 @@ export enum GameEvent {
   PLAYER_LEFT = "playerLeft",
   PLAYER_DISCONNECTED = "player_disconnected",
   PLAYER_RECONNECTED = "player_reconnected",
-  HOST_TRANSFERRED = "host-transferred",
+  HOST_TRANSFERRED = "hostTransferred",
   GAME_STARTED = "gameStarted",
   GAME_ENDED = "gameEnded",
   DRAW_DATA = "drawData",
@@ -155,6 +155,13 @@ export interface Room {
   gameState: GameState; // Current state of the game
   settings: Settings;
   isPrivate: boolean;
+  vote_kickers: [string, string[]][]; // Legacy vote kick tracking
+  activeVoteKick?: {
+    targetPlayerId: string;
+    initiatorPlayerId: string;
+    votes: Record<string, 'upvote' | 'downvote'>; // Use Record instead of Map for Redis serialization
+    startedAt: number;
+  };
 }
 
 export enum RoomState {

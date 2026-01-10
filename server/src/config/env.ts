@@ -42,12 +42,16 @@ const envSchema = z.object({
   MAX_WORD_LENGTH: z.string().default("50").transform(Number),
   
   // Game
-  ROOM_TTL_SECONDS: z.string().default("3").transform(Number), // in seconds
+  ROOM_TTL_SECONDS: z.string().default("3600").transform(Number), // Room expiration in seconds (1 hour)
   MAX_NAME_LENGTH: z.string().default("20").transform(Number),
   MIN_NAME_LENGTH: z.string().default("1").transform(Number),
   
+  // AFK/Idle Detection
+  AFK_TIMEOUT_SECONDS: z.string().default("300").transform(Number), // Kick idle players after 5 minutes (lobby only)
+  AFK_CHECK_INTERVAL_SECONDS: z.string().default("60").transform(Number), // Check for AFK players every minute
+  
   // Reconnection
-  RECONNECTION_TTL_SECONDS: z.string().default("18").transform(Number), // Redis TTL for reconnection data (must be > RECONNECTION_TIMEOUT)
+  RECONNECTION_TTL_SECONDS: z.string().default("25").transform(Number), // Redis TTL for reconnection data (must be > RECONNECTION_TIMEOUT + cleanup interval)
   RECONNECTION_TIMEOUT_SECONDS: z.string().default("15").transform(Number), // How long to wait before kicking disconnected player
   
   // Monitoring

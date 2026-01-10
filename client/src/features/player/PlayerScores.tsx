@@ -21,6 +21,7 @@ const PlayerScores: React.FC = () => {
     initiatorName: string;
     targetPlayerName: string;
     targetPlayerId: string;
+    voteEndsAt?: number;
   } | null>(null);
 
   const handleInitiateKick = (targetPlayer: Player) => {
@@ -100,22 +101,23 @@ const PlayerScores: React.FC = () => {
       setReconnectVersion((v) => v + 1);
     };
 
-    const handleVoteKickInitiated = (data: { 
+    const handleVoteKickInitiated = (data: {
       initiatorId: string;
       initiatorName: string;
       targetId: string;
       targetName: string;
+      voteEndsAt?: number;
+      voteDurationMs?: number;
     }) => {
       console.log('🗳️ Vote kick initiated in game:', data);
-      // Show modal for all users except the initiator
-      if (socket.id !== data.initiatorId) {
-        setVoteKickModal({
-          isOpen: true,
-          initiatorName: data.initiatorName,
-          targetPlayerName: data.targetName,
-          targetPlayerId: data.targetId,
-        });
-      }
+      // Show modal for all users (including initiator, so they can see the timer)
+      setVoteKickModal({
+        isOpen: true,
+        initiatorName: data.initiatorName,
+        targetPlayerName: data.targetName,
+        targetPlayerId: data.targetId,
+        voteEndsAt: data.voteEndsAt,
+      });
     };
 
     const handleKicked = () => {
@@ -191,6 +193,7 @@ const PlayerScores: React.FC = () => {
           isOpen={voteKickModal.isOpen}
           initiatorName={voteKickModal.initiatorName}
           targetPlayerName={voteKickModal.targetPlayerName}
+          voteEndsAt={voteKickModal.voteEndsAt}
           onVote={handleVote}
           onClose={handleCloseVoteModal}
         />
