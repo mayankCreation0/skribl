@@ -9,6 +9,7 @@ import { setupSocket } from "./socket/socketHandlers";
 import { setupCommandLine } from "./utils/commandline";
 import { config, getAllowedOrigins } from "./config/env";
 import { setupAdminRoutes } from "./routes/admin";
+import { setupWordsRoutes } from "./routes/words";
 import { logger } from "./config/logger";
 
 const app = express();
@@ -344,6 +345,9 @@ setupRedisAdapter();
 
 // Setup admin routes
 setupAdminRoutes(app, io);
+
+// Setup words routes
+setupWordsRoutes(app);
 
 setupSocket(io);
 setupCommandLine(io);

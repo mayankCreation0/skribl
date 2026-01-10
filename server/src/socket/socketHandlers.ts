@@ -11,6 +11,7 @@ import {
   handlePlayerLeft,
   handleSettingsChange,
   handleVoteKick,
+  handleVoteKickCast,
   startGame,
   wordSelected,
   clearAllRoomTimers,
@@ -640,7 +641,7 @@ export function setupSocket(io: Server) {
       }
     );
 
-    // VOTE KICK with validation
+    // VOTE KICK - Initiate vote
     socket.on(GameEvent.VOTE_KICK, async (playerId: unknown) => {
       try {
         const validation = safeValidate(voteKickSchema, { playerId });
@@ -652,6 +653,25 @@ export function setupSocket(io: Server) {
         await handleVoteKick(socket, io, validation.data.playerId);
       } catch (error) {
         logger.error("Error in VOTE_KICK", { socketId: socket.id, error });
+      }
+    });
+
+    // VOTE KICK CAST - Cast a vote
+    socket.on(GameEvent.VOTE_KICK_CAST, async (data: { targetPlayerId: string; vote: 'upvote' | 'downvote' }) => {
+      try {
+        if (!data || !data.targetPlayerId || !data.vote) {
+          socket.emit("error", "Invalid vote data");
+          return;
+        }
+
+        if (data.vote !== 'upvote' && data.vote !== 'downvote') {
+          socket.emit("error", "Invalid vote type");
+          return;
+        }
+
+        await handleVoteKickCast(socket, io, data.targetPlayerId, data.vote);
+      } catch (error) {
+        logger.error("Error in VOTE_KICK_CAST", { socketId: socket.id, error });
       }
     });
 

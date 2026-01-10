@@ -7,7 +7,9 @@ echo "  ✓ Client: http://localhost:5173"
 echo "  ✓ Server: http://localhost:8000"
 echo ""
 
-cd /Users/user/Documents/skribl
+# Get the actual script directory
+SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+cd "$SCRIPT_DIR"
 
 # Kill existing cloudflared sessions first
 pkill cloudflared
@@ -51,7 +53,7 @@ if [ -f "$SERVER_LOG" ]; then
         echo ""
         
         # Automatically update client .env.local
-        echo "VITE_SERVER_URL=$SERVER_URL" > /Users/user/Documents/skribl/client/.env.local
+        echo "VITE_SERVER_URL=$SERVER_URL" > "$SCRIPT_DIR/client/.env.local"
         echo "✅ Updated client/.env.local with server URL"
         echo ""
     fi
@@ -70,7 +72,7 @@ echo "=========================================="
 echo ""
 
 # Save URLs to a file for easy access
-URLS_FILE="/Users/user/Documents/skribl/tunnel-urls.txt"
+URLS_FILE="$SCRIPT_DIR/tunnel-urls.txt"
 echo "=== CLOUDFLARE TUNNEL URLS ===" > "$URLS_FILE"
 echo "Generated: $(date)" >> "$URLS_FILE"
 echo "" >> "$URLS_FILE"

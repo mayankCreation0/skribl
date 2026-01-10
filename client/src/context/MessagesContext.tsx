@@ -20,6 +20,12 @@ export default function MessagesContext({
   const [messages, setMessages] = useState<IMessage[]>([]);
   const { currentPlayer, mutedPlayers } = useRoom();
 
+  // Clear chat only when starting a new game (not when players leave/join)
+  function clearChat() {
+    console.log('🧹 Clearing chat for new game');
+    setMessages([]);
+  }
+
   function addMessageToChat(message: string, player: Player) {
     if (player.guessed && player.playerId != socket.id) return;
     if (mutedPlayers.includes(player.playerId)) return;
@@ -126,6 +132,31 @@ export default function MessagesContext({
     ]);
   }
 
+  function handleVoteKickResult({
+    targetName,
+    upvotes,
+    downvotes,
+    kicked,
+  }: {
+    targetName: string;
+    upvotes: number;
+    downvotes: number;
+    kicked: boolean;
+  }) {
+    const result = kicked 
+      ? `🔴 ${targetName} was kicked from the room (${upvotes} votes to kick, ${downvotes} votes to keep)`
+      : `🟢 ${targetName} stays in the room (${downvotes} votes to keep, ${upvotes} votes to kick)`;
+    
+    setMessages((prevMessages) => [
+      ...prevMessages,
+      {
+        sender: "",
+        message: result,
+        type: MessageType.VoteKick,
+      },
+    ]);
+  }
+
   // Remove the useEffect that adds own join message
   // Players should only see when OTHER players join
   // useEffect(() => {
@@ -136,8 +167,14 @@ export default function MessagesContext({
   // }, []);
 
   useEffect(() => {
-    // REMOVED: clearChat on game start to maintain message persistence
-    // Messages should persist throughout lobby -> game -> leaderboard
+    // Clear chat when a new game starts (GAME_STARTED event)
+    // But keep messages persistent during: player leave/join, rounds, game phase
+    const handleGameStarted = () => {
+      console.log('🎮 New game started - clearing previous game chat');
+      clearChat();
+    };
+
+    socket.on(GameEvent.GAME_STARTED, handleGameStarted);
     socket.on(GameEvent.GUESS, addMessageToChat);
     socket.on(GameEvent.GUESSED, addGuessedMessage);
     socket.on(GameEvent.PLAYER_JOINED, addPlayerJoinMessage);
@@ -146,9 +183,11 @@ export default function MessagesContext({
     socket.on(GameEvent.GUESS_WORD_CHOSEN, addWordChosen); // Also listen to this event for non-drawers
     socket.on(GameEvent.TURN_END, addWordWas);
     socket.on(GameEvent.KICKING_VOTE, handleVoteKicking);
+    socket.on(GameEvent.VOTE_KICK_RESULT, handleVoteKickResult);
     socket.on("error", addErrorMessage);
 
     return () => {
+      socket.off(GameEvent.GAME_STARTED, handleGameStarted);
       socket.off(GameEvent.GUESS, addMessageToChat);
       socket.off(GameEvent.PLAYER_JOINED, addPlayerJoinMessage);
       socket.off(GameEvent.PLAYER_LEFT, addPlayerLeftMessage);
@@ -157,6 +196,7 @@ export default function MessagesContext({
       socket.off(GameEvent.GUESS_WORD_CHOSEN, addWordChosen); // Clean up this listener too
       socket.off(GameEvent.TURN_END, addWordWas);
       socket.off(GameEvent.KICKING_VOTE, handleVoteKicking);
+      socket.off(GameEvent.VOTE_KICK_RESULT, handleVoteKickResult);
       socket.off("error", addErrorMessage);
     };
   });

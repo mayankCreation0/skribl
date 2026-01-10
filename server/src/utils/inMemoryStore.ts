@@ -106,6 +106,14 @@ export async function getInMemoryPublicRoom(
       
       const room = entry.data;
       
+      // Skip rooms with 0 players (ghost rooms)
+      if (room.players.length === 0) {
+        logger.warn("Found ghost public room with 0 players in memory, skipping", { roomId: room.roomId });
+        // Clean up ghost room immediately
+        roomStore.delete(key);
+        continue;
+      }
+      
       // Check if room has space and matches language
       if (
         room.players.length < room.settings.players &&

@@ -1,8 +1,8 @@
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useRoom } from "../../context/RoomContext";
 import { getAvatarUrl } from "../../utils/avatarUtils";
 import { motion } from "framer-motion";
-import { Crown, ArrowRight } from "lucide-react";
+import { Crown, ArrowRight, Home, MoreVertical, UserX, Flag } from "lucide-react";
 import { ThemeToggle } from "../../components/common/ThemeToggle";
 import { ConnectionStatus } from "../../components/common/ConnectionStatus";
 import GlobalSpeakerControl from "../voice/GlobalSpeakerControl";
@@ -10,16 +10,59 @@ import PlayerVoiceControls from "../voice/PlayerVoiceControls";
 import Lottie from 'lottie-react';
 import trophyAnimation from '../../../public/trophy.json';
 import confettiAnimation from '../../../public/confetti.json';
-import { socket } from "../../services/socket";
-import { useEffect, useRef } from "react";
-import { GameEvent, Room } from "../../types";
+import socketService, { socket } from "../../services/socket";
+import { useEffect, useRef, useState } from "react";
+import { GameEvent, Room, Player } from "../../types";
+import { voiceService } from "../../services/voiceService";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../../components/ui/dropdown-menu";
+import { VoteKickModal } from "../../components/common/VoteKickModal";
 
 export default function Leaderboard() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { players, settings } = useRoom();
+  
+  // Get roomId from URL params
+  const roomId = searchParams.get('roomId');
   
   // Track disconnected players for showing reconnecting status
   const disconnectedPlayers = useRef<Map<string, boolean>>(new Map()).current;
+  
+  // Vote kick modal state
+  const [voteKickModal, setVoteKickModal] = useState<{
+    isOpen: boolean;
+    initiatorName: string;
+    targetPlayerName: string;
+    targetPlayerId: string;
+  } | null>(null);
+
+  const handleInitiateKick = (targetPlayer: Player) => {
+    console.log('🚫 Initiating kick vote for:', targetPlayer.name);
+    socketService.emit(GameEvent.VOTE_KICK, targetPlayer.playerId);
+  };
+
+  const handleVote = (vote: 'upvote' | 'downvote') => {
+    if (!voteKickModal) return;
+    
+    console.log('🗳️ Casting vote:', vote, 'for player:', voteKickModal.targetPlayerId);
+    socketService.emit(GameEvent.VOTE_KICK_CAST, {
+      targetPlayerId: voteKickModal.targetPlayerId,
+      vote,
+    });
+    
+    // Close modal immediately after voting
+    setVoteKickModal(null);
+  };
+
+  const handleCloseVoteModal = () => {
+    // Allow closing without voting (abstain)
+    setVoteKickModal(null);
+  };
 
   // Listen for disconnection/reconnection events
   useEffect(() => {
@@ -66,10 +109,38 @@ export default function Leaderboard() {
       window.dispatchEvent(event);
     };
 
+    const handleVoteKickInitiated = (data: { 
+      initiatorId: string;
+      initiatorName: string;
+      targetId: string;
+      targetName: string;
+    }) => {
+      console.log('🗳️ Vote kick initiated on leaderboard:', data);
+      // Show modal for all users except the initiator
+      if (socket.id !== data.initiatorId) {
+        setVoteKickModal({
+          isOpen: true,
+          initiatorName: data.initiatorName,
+          targetPlayerName: data.targetName,
+          targetPlayerId: data.targetId,
+        });
+      }
+    };
+
+    const handleKicked = () => {
+      console.log('❌ You have been kicked from the room');
+      // Redirect to home page
+      setTimeout(() => {
+        window.location.href = "/";
+      }, 100);
+    };
+
     socket.on(GameEvent.PLAYER_DISCONNECTED, handlePlayerDisconnected);
     socket.on(GameEvent.PLAYER_RECONNECTED, handlePlayerReconnected);
     socket.on(GameEvent.PLAYER_LEFT, handlePlayerLeft);
     socket.on(GameEvent.JOINED_ROOM, handleRoomUpdate);
+    socket.on(GameEvent.VOTE_KICK_INITIATED, handleVoteKickInitiated);
+    socket.on(GameEvent.KICKED, handleKicked);
     window.addEventListener('reconnection-update', handleReconnectionUpdate);
 
     return () => {
@@ -77,6 +148,8 @@ export default function Leaderboard() {
       socket.off(GameEvent.PLAYER_RECONNECTED, handlePlayerReconnected);
       socket.off(GameEvent.PLAYER_LEFT, handlePlayerLeft);
       socket.off(GameEvent.JOINED_ROOM, handleRoomUpdate);
+      socket.off(GameEvent.VOTE_KICK_INITIATED, handleVoteKickInitiated);
+      socket.off(GameEvent.KICKED, handleKicked);
       window.removeEventListener('reconnection-update', handleReconnectionUpdate);
     };
   }, [disconnectedPlayers]);
@@ -89,7 +162,28 @@ export default function Leaderboard() {
   const runnersUp = sortedPlayers.slice(3);
 
   const handleReturnToLobby = () => {
-    navigate("/");
+    if (roomId) {
+      // Navigate back to lobby with the roomId
+      navigate(`/?roomId=${roomId}`);
+    } else {
+      // Fallback to home if no roomId
+      navigate("/");
+    }
+  };
+
+  const handleExitToHome = () => {
+    console.log("🚪 User clicking Exit to Home button from leaderboard");
+    try {
+      console.log("🔇 Cleaning up voice chat before leaving");
+      voiceService.leaveVoiceChat();
+    } catch (error) {
+      console.error("Error leaving voice chat:", error);
+    }
+    socket.emit(GameEvent.LEAVE_ROOM);
+    console.log("📤 Emitted LEAVE_ROOM event");
+    setTimeout(() => {
+      window.location.href = "/";
+    }, 100);
   };
 
   const getPodiumColor = (position: number) => {
@@ -186,8 +280,38 @@ export default function Leaderboard() {
                   initial={{ y: 50, opacity: 0 }}
                   animate={{ y: 0, opacity: 1 }}
                   transition={{ delay: 0.3 }}
-                  className="flex flex-col items-center"
+                  className="relative flex flex-col items-center"
                 >
+                  {/* Dropdown menu - Top Right (only for other players) */}
+                  {topThree[1].playerId !== socket.id && (
+                    <div className="absolute -top-1 -right-1 z-20">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button className="p-1 rounded-full bg-white/90 dark:bg-gray-800/90 hover:bg-white dark:hover:bg-gray-800 transition-colors shadow-md">
+                            <MoreVertical className="w-3 h-3 md:w-4 md:h-4 text-gray-600 dark:text-gray-400" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-48">
+                          <DropdownMenuItem
+                            onClick={() => handleInitiateKick(topThree[1])}
+                            className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400 cursor-pointer"
+                          >
+                            <UserX className="w-4 h-4 mr-2" />
+                            Kick Player
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => {
+                              console.log('Report player:', topThree[1].name);
+                            }}
+                            className="text-orange-600 dark:text-orange-400 focus:text-orange-600 dark:focus:text-orange-400 cursor-pointer"
+                          >
+                            <Flag className="w-4 h-4 mr-2" />
+                            Report Player
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  )}
                   <div className="relative mb-1 md:mb-2">
                     <div className="w-9 h-9 md:w-18 md:h-18 rounded-full ring-2 md:ring-4 ring-gray-400 overflow-hidden">
                       <img
@@ -233,6 +357,36 @@ export default function Leaderboard() {
                   transition={{ delay: 0.2 }}
                   className="flex flex-col items-center relative"
                 >
+                  {/* Dropdown menu - Top Right (only for other players) */}
+                  {topThree[0].playerId !== socket.id && (
+                    <div className="absolute top-3 -right-1 z-20">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button className="p-1 rounded-full bg-white/90 dark:bg-gray-800/90 hover:bg-white dark:hover:bg-gray-800 transition-colors shadow-md">
+                            <MoreVertical className="w-3 h-3 md:w-4 md:h-4 text-gray-600 dark:text-gray-400" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-48">
+                          <DropdownMenuItem
+                            onClick={() => handleInitiateKick(topThree[0])}
+                            className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400 cursor-pointer"
+                          >
+                            <UserX className="w-4 h-4 mr-2" />
+                            Kick Player
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => {
+                              console.log('Report player:', topThree[0].name);
+                            }}
+                            className="text-orange-600 dark:text-orange-400 focus:text-orange-600 dark:focus:text-orange-400 cursor-pointer"
+                          >
+                            <Flag className="w-4 h-4 mr-2" />
+                            Report Player
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  )}
                   <div className="absolute -top-3 md:-top-6 z-10">
                     <Crown className="h-4 w-4 md:h-8 md:w-8 text-yellow-400 drop-shadow-lg" fill="currentColor" />
                   </div>
@@ -279,8 +433,38 @@ export default function Leaderboard() {
                   initial={{ y: 50, opacity: 0 }}
                   animate={{ y: 0, opacity: 1 }}
                   transition={{ delay: 0.4 }}
-                  className="flex flex-col items-center"
+                  className="relative flex flex-col items-center"
                 >
+                  {/* Dropdown menu - Top Right (only for other players) */}
+                  {topThree[2].playerId !== socket.id && (
+                    <div className="absolute -top-1 -right-1 z-20">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button className="p-1 rounded-full bg-white/90 dark:bg-gray-800/90 hover:bg-white dark:hover:bg-gray-800 transition-colors shadow-md">
+                            <MoreVertical className="w-3 h-3 md:w-4 md:h-4 text-gray-600 dark:text-gray-400" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-48">
+                          <DropdownMenuItem
+                            onClick={() => handleInitiateKick(topThree[2])}
+                            className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400 cursor-pointer"
+                          >
+                            <UserX className="w-4 h-4 mr-2" />
+                            Kick Player
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => {
+                              console.log('Report player:', topThree[2].name);
+                            }}
+                            className="text-orange-600 dark:text-orange-400 focus:text-orange-600 dark:focus:text-orange-400 cursor-pointer"
+                          >
+                            <Flag className="w-4 h-4 mr-2" />
+                            Report Player
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  )}
                   <div className="relative mb-1 md:mb-2">
                     <div className="w-9 h-9 md:w-18 md:h-18 rounded-full ring-2 md:ring-4 ring-orange-500 overflow-hidden">
                       <img
@@ -387,8 +571,38 @@ export default function Leaderboard() {
                   initial={{ x: -30, opacity: 0 }}
                   animate={{ x: 0, opacity: 1 }}
                   transition={{ delay: 0.5 + index * 0.05 }}
-                  className="flex items-center gap-1.5 md:gap-3 p-2 md:p-4 bg-white/70 dark:bg-gray-800/70 rounded-lg md:rounded-xl border border-gray-200 dark:border-gray-700"
+                  className="relative flex items-center gap-1.5 md:gap-3 p-2 md:p-4 bg-white/70 dark:bg-gray-800/70 rounded-lg md:rounded-xl border border-gray-200 dark:border-gray-700"
                 >
+                  {/* Dropdown menu - Top Right (only for other players) */}
+                  {player.playerId !== socket.id && (
+                    <div className="absolute top-1 right-1 z-20">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button className="p-1 rounded-full bg-white/90 dark:bg-gray-800/90 hover:bg-white dark:hover:bg-gray-800 transition-colors shadow-md">
+                            <MoreVertical className="w-3 h-3 text-gray-600 dark:text-gray-400" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-48">
+                          <DropdownMenuItem
+                            onClick={() => handleInitiateKick(player)}
+                            className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400 cursor-pointer"
+                          >
+                            <UserX className="w-4 h-4 mr-2" />
+                            Kick Player
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => {
+                              console.log('Report player:', player.name);
+                            }}
+                            className="text-orange-600 dark:text-orange-400 focus:text-orange-600 dark:focus:text-orange-400 cursor-pointer"
+                          >
+                            <Flag className="w-4 h-4 mr-2" />
+                            Report Player
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  )}
                   <div className="flex items-center justify-center w-5 h-5 md:w-8 md:h-8 bg-gray-200 dark:bg-gray-700 rounded-full font-bold text-[9px] md:text-xs text-gray-600 dark:text-gray-300">
                     {index + 4}
                   </div>
@@ -431,8 +645,8 @@ export default function Leaderboard() {
               </div>
             )}
 
-            {/* Return to Lobby Button */}
-            <div className="flex justify-center">
+            {/* Action Buttons */}
+            <div className="flex flex-col sm:flex-row justify-center gap-2 md:gap-4">
               <button
                 onClick={handleReturnToLobby}
                 className="px-4 py-2 md:px-8 md:py-4 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white font-bold rounded-lg md:rounded-xl shadow-lg transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center gap-1.5 md:gap-2 text-xs md:text-base"
@@ -440,10 +654,28 @@ export default function Leaderboard() {
                 Return to Lobby
                 <ArrowRight className="h-3.5 w-3.5 md:h-5 md:w-5" />
               </button>
+              <button
+                onClick={handleExitToHome}
+                className="px-4 py-2 md:px-8 md:py-4 bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 text-white font-bold rounded-lg md:rounded-xl shadow-lg transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center gap-1.5 md:gap-2 text-xs md:text-base"
+              >
+                <Home className="h-3.5 w-3.5 md:h-5 md:w-5" />
+                Exit to Home
+              </button>
             </div>
           </motion.div>
         </div>
       </main>
+
+      {/* Vote Kick Modal */}
+      {voteKickModal && (
+        <VoteKickModal
+          isOpen={voteKickModal.isOpen}
+          initiatorName={voteKickModal.initiatorName}
+          targetPlayerName={voteKickModal.targetPlayerName}
+          onVote={handleVote}
+          onClose={handleCloseVoteModal}
+        />
+      )}
     </div>
   );
 }
