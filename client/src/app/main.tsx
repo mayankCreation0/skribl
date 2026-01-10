@@ -6,6 +6,7 @@ import { VoiceProvider } from '../context/VoiceContext.tsx';
 import App from './App.tsx';
 import Leaderboard from '../features/game/Leaderboard.tsx';
 import MusicPlayer from '../features/test/MusicPlayer.tsx';
+import AddWords from '../features/room/AddWords.tsx';
 import '../index.css';
 
 // Enhanced service worker registration for PWA - Optimized for performance
@@ -85,6 +86,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/" element={<App />} />
             <Route path="/leaderboard" element={<Leaderboard />} />
             <Route path="/test/music" element={<MusicPlayer />} />
+            <Route path="/add-words" element={<AddWords />} />
           </Routes>
         </VoiceProvider>
       </RoomProvider>

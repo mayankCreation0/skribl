@@ -1,14 +1,22 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useGameStore, Player } from '@/store/gameStore'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Card } from '@/components/layout/Layout'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { Crown, Pencil, Check } from 'lucide-react'
+import { Crown, Pencil, Check, MoreVertical, UserX, Flag } from 'lucide-react'
 import { cn, getInitials } from '@/utils/utils'
 import { motion, AnimatePresence } from 'framer-motion'
 import { getAvatarUrl, getAvatarForPlayer } from '@/utils/avatarUtils'
 import { socket } from '@/services/socket'
 import { GameEvent } from '@/types'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { VoteKickModal } from '@/components/common/VoteKickModal'
+import socketService from '@/services/socket'
 
 interface PlayerCardProps {
   player: Player
@@ -16,9 +24,11 @@ interface PlayerCardProps {
   isDrawing: boolean
   rank?: number
   isReconnecting?: boolean
+  currentSocketId: string
+  onInitiateKick: (player: Player) => void
 }
 
-function PlayerCard({ player, isHost, isDrawing, rank, isReconnecting }: PlayerCardProps) {
+function PlayerCard({ player, isHost, isDrawing, rank, isReconnecting, currentSocketId, onInitiateKick }: PlayerCardProps) {
   const colors = [
     'bg-game-purple',
     'bg-game-pink',
@@ -32,6 +42,7 @@ function PlayerCard({ player, isHost, isDrawing, rank, isReconnecting }: PlayerC
   // Get avatar URL - use player's appearance[0] (avatarId) or fallback to generated avatar
   const avatarId = player.appearance?.[0] || player.avatarId || getAvatarForPlayer(player.playerId)
   const avatarUrl = getAvatarUrl(avatarId)
+  const isCurrentUser = player.playerId === currentSocketId
 
   return (
     <motion.div
@@ -47,6 +58,37 @@ function PlayerCard({ player, isHost, isDrawing, rank, isReconnecting }: PlayerC
         !isDrawing && !player.guessed && !isReconnecting && "border-border"
       )}
     >
+      {/* Dropdown menu - Top Right (only for other players) */}
+      {!isCurrentUser && (
+        <div className="absolute top-1 right-1 z-20">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button className="p-1 rounded-full bg-white/80 dark:bg-gray-800/80 hover:bg-white dark:hover:bg-gray-800 transition-colors shadow-md">
+                <MoreVertical className="w-3 h-3 text-gray-600 dark:text-gray-400" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem
+                onClick={() => onInitiateKick(player)}
+                className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400 cursor-pointer"
+              >
+                <UserX className="w-4 h-4 mr-2" />
+                Kick Player
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => {
+                  // TODO: Implement report functionality
+                  console.log('Report player:', player.name);
+                }}
+                className="text-orange-600 dark:text-orange-400 focus:text-orange-600 dark:focus:text-orange-400 cursor-pointer"
+              >
+                <Flag className="w-4 h-4 mr-2" />
+                Report Player
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      )}
       {/* Rank Badge */}
       {rank !== undefined && rank <= 3 && (
         <div className={cn(
@@ -138,6 +180,36 @@ export function PlayersList() {
   
   // Track disconnected players for showing reconnecting status
   const disconnectedPlayers = useRef<Map<string, boolean>>(new Map()).current
+  
+  const [voteKickModal, setVoteKickModal] = useState<{
+    isOpen: boolean;
+    initiatorName: string;
+    targetPlayerName: string;
+    targetPlayerId: string;
+  } | null>(null);
+
+  const handleInitiateKick = (targetPlayer: Player) => {
+    console.log('🚫 Initiating kick vote for:', targetPlayer.name);
+    socketService.emit(GameEvent.VOTE_KICK, targetPlayer.playerId);
+  };
+
+  const handleVote = (vote: 'upvote' | 'downvote') => {
+    if (!voteKickModal) return;
+    
+    console.log('🗳️ Casting vote:', vote, 'for player:', voteKickModal.targetPlayerId);
+    socketService.emit(GameEvent.VOTE_KICK_CAST, {
+      targetPlayerId: voteKickModal.targetPlayerId,
+      vote,
+    });
+    
+    // Close modal immediately after voting
+    setVoteKickModal(null);
+  };
+
+  const handleCloseVoteModal = () => {
+    // Allow closing without voting (abstain)
+    setVoteKickModal(null);
+  };
 
   // Listen for disconnection/reconnection events
   useEffect(() => {
@@ -177,16 +249,46 @@ export function PlayersList() {
       }
     }
 
+    const handleVoteKickInitiated = (data: { 
+      initiatorId: string;
+      initiatorName: string;
+      targetId: string;
+      targetName: string;
+    }) => {
+      console.log('🗳️ Vote kick initiated in game:', data);
+      // Show modal for all users except the initiator
+      if (socket.id !== data.initiatorId) {
+        setVoteKickModal({
+          isOpen: true,
+          initiatorName: data.initiatorName,
+          targetPlayerName: data.targetName,
+          targetPlayerId: data.targetId,
+        });
+      }
+    };
+
+    const handleKicked = () => {
+      console.log('❌ You have been kicked from the room');
+      // Redirect to home page
+      setTimeout(() => {
+        window.location.href = "/";
+      }, 100);
+    };
+
     socket.on(GameEvent.PLAYER_DISCONNECTED, handlePlayerDisconnected)
     socket.on(GameEvent.PLAYER_RECONNECTED, handlePlayerReconnected)
     socket.on(GameEvent.PLAYER_LEFT, handlePlayerLeft)
     socket.on(GameEvent.JOINED_ROOM, handleRoomUpdate)
+    socket.on(GameEvent.VOTE_KICK_INITIATED, handleVoteKickInitiated)
+    socket.on(GameEvent.KICKED, handleKicked)
 
     return () => {
       socket.off(GameEvent.PLAYER_DISCONNECTED, handlePlayerDisconnected)
       socket.off(GameEvent.PLAYER_RECONNECTED, handlePlayerReconnected)
       socket.off(GameEvent.PLAYER_LEFT, handlePlayerLeft)
       socket.off(GameEvent.JOINED_ROOM, handleRoomUpdate)
+      socket.off(GameEvent.VOTE_KICK_INITIATED, handleVoteKickInitiated)
+      socket.off(GameEvent.KICKED, handleKicked)
     }
   }, [disconnectedPlayers])
   
@@ -217,11 +319,24 @@ export function PlayersList() {
                 isDrawing={drawer?.playerId === player.playerId}
                 rank={index + 1}
                 isReconnecting={disconnectedPlayers.has(player.playerId)}
+                currentSocketId={socket.id}
+                onInitiateKick={handleInitiateKick}
               />
             ))}
           </AnimatePresence>
         </div>
       </ScrollArea>
+
+      {/* Vote Kick Modal */}
+      {voteKickModal && (
+        <VoteKickModal
+          isOpen={voteKickModal.isOpen}
+          initiatorName={voteKickModal.initiatorName}
+          targetPlayerName={voteKickModal.targetPlayerName}
+          onVote={handleVote}
+          onClose={handleCloseVoteModal}
+        />
+      )}
     </Card>
   )
 }

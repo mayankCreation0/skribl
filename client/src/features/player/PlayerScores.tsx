@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { GameEvent, Player, Room } from "../../types";
-import { socket } from "../../services/socket";
+import socketService, { socket } from "../../services/socket";
 import { useRoom } from "../../context/RoomContext";
 import { AnimatePresence } from "framer-motion";
 import { motion } from "framer-motion";
 import PlayerCard from "./PlayerCard";
 import { Trophy } from "lucide-react";
 import useIsMobile from "../../hooks/useIsMobile";
+import { VoteKickModal } from "../../components/common/VoteKickModal";
 
 const PlayerScores: React.FC = () => {
   const { currentRound, settings, players } = useRoom();
@@ -14,6 +15,36 @@ const PlayerScores: React.FC = () => {
   const isMobile = useIsMobile();
   const disconnectedPlayers = useRef<Map<string, boolean>>(new Map()).current;
   const [reconnectVersion, setReconnectVersion] = useState(0);
+  
+  const [voteKickModal, setVoteKickModal] = useState<{
+    isOpen: boolean;
+    initiatorName: string;
+    targetPlayerName: string;
+    targetPlayerId: string;
+  } | null>(null);
+
+  const handleInitiateKick = (targetPlayer: Player) => {
+    console.log('🚫 Initiating kick vote for:', targetPlayer.name);
+    socketService.emit(GameEvent.VOTE_KICK, targetPlayer.playerId);
+  };
+
+  const handleVote = (vote: 'upvote' | 'downvote') => {
+    if (!voteKickModal) return;
+    
+    console.log('🗳️ Casting vote:', vote, 'for player:', voteKickModal.targetPlayerId);
+    socketService.emit(GameEvent.VOTE_KICK_CAST, {
+      targetPlayerId: voteKickModal.targetPlayerId,
+      vote,
+    });
+    
+    // Close modal immediately after voting
+    setVoteKickModal(null);
+  };
+
+  const handleCloseVoteModal = () => {
+    // Allow closing without voting (abstain)
+    setVoteKickModal(null);
+  };
 
   const addPlayer = (player: Player) => {
     setDisplayers((p) => {
@@ -69,12 +100,40 @@ const PlayerScores: React.FC = () => {
       setReconnectVersion((v) => v + 1);
     };
 
+    const handleVoteKickInitiated = (data: { 
+      initiatorId: string;
+      initiatorName: string;
+      targetId: string;
+      targetName: string;
+    }) => {
+      console.log('🗳️ Vote kick initiated in game:', data);
+      // Show modal for all users except the initiator
+      if (socket.id !== data.initiatorId) {
+        setVoteKickModal({
+          isOpen: true,
+          initiatorName: data.initiatorName,
+          targetPlayerName: data.targetName,
+          targetPlayerId: data.targetId,
+        });
+      }
+    };
+
+    const handleKicked = () => {
+      console.log('❌ You have been kicked from the room');
+      // Redirect to home page
+      setTimeout(() => {
+        window.location.href = "/";
+      }, 100);
+    };
+
     socket.on(GameEvent.PLAYER_JOINED, addPlayer);
     socket.on(GameEvent.PLAYER_LEFT, removePlayer);
     socket.on(GameEvent.TURN_END, roundEnd);
     socket.on(GameEvent.GUESSED, playerGuessed);
     socket.on(GameEvent.PLAYER_DISCONNECTED, handlePlayerDisconnected);
     socket.on(GameEvent.PLAYER_RECONNECTED, handlePlayerReconnected);
+    socket.on(GameEvent.VOTE_KICK_INITIATED, handleVoteKickInitiated);
+    socket.on(GameEvent.KICKED, handleKicked);
 
     return () => {
       socket.off(GameEvent.PLAYER_JOINED, addPlayer);
@@ -83,6 +142,8 @@ const PlayerScores: React.FC = () => {
       socket.off(GameEvent.GUESSED, playerGuessed);
       socket.off(GameEvent.PLAYER_DISCONNECTED, handlePlayerDisconnected);
       socket.off(GameEvent.PLAYER_RECONNECTED, handlePlayerReconnected);
+      socket.off(GameEvent.VOTE_KICK_INITIATED, handleVoteKickInitiated);
+      socket.off(GameEvent.KICKED, handleKicked);
     };
   }, [disconnectedPlayers]);
 
@@ -118,10 +179,22 @@ const PlayerScores: React.FC = () => {
                 player={player}
                 index={index}
                 isReconnecting={disconnectedPlayers.has(player.playerId)}
+                onInitiateKick={handleInitiateKick}
               />
             ))}
         </AnimatePresence>
       </motion.div>
+
+      {/* Vote Kick Modal */}
+      {voteKickModal && (
+        <VoteKickModal
+          isOpen={voteKickModal.isOpen}
+          initiatorName={voteKickModal.initiatorName}
+          targetPlayerName={voteKickModal.targetPlayerName}
+          onVote={handleVote}
+          onClose={handleCloseVoteModal}
+        />
+      )}
     </div>
   );
 };

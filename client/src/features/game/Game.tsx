@@ -7,7 +7,6 @@ import GameHeader from "./GameHeader";
 import useIsMobile from "../../hooks/useIsMobile";
 import OverlayContent from "./OverlayContent";
 import AudioManager from "./Audio/AudioManager";
-import MessagesContext from "../../context/MessagesContext";
 import ToastStack from "./Overlay/ToastMessage";
 import useResizablePanel from "../../hooks/useResizablePanel";
 import ResizeHandle from "../../components/common/ResizeHandle";
@@ -30,7 +29,7 @@ const Game = ({ room }: { room: Room }) => {
   }, []);
 
   return (
-    <MessagesContext>
+    <>
       <AudioManager />
 
       {isMobile ? (
@@ -108,7 +107,7 @@ const Game = ({ room }: { room: Room }) => {
           </div>
         </div>
       )}
-    </MessagesContext>
+    </>
   );
 };
 
