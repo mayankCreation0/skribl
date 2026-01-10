@@ -27,7 +27,7 @@ const ToastStack = () => {
   }, [messages]);
 
   return (
-    <div className="absolute bottom-4 right-4 z-50 flex flex-col gap-2 sm:hidden">
+    <div className="absolute bottom-4 right-4 z-50 flex flex-col gap-2 sm:hidden max-w-[85%]">
       <AnimatePresence>
         {visibleMsgs.map((msg, i) => (
           <motion.div
@@ -36,6 +36,7 @@ const ToastStack = () => {
             animate={{ opacity: 1, y: 0, x: 0 }}
             exit={{ opacity: 0, y: 20, x: 10 }}
             transition={{ duration: 0.3 }}
+            className="bg-white/95 dark:bg-gray-900/95 backdrop-blur-md rounded-lg  border border-gray-200 dark:border-gray-700 shadow-lg"
           >
             <Message message={msg} />
           </motion.div>

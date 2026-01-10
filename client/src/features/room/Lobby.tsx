@@ -3,13 +3,20 @@ import socketService, { socket } from "../../services/socket";
 import { GameEvent } from "../../types";
 import { GameSettingsPanel } from "../game/GameSettingsPanel";
 import { useState, useEffect } from "react";
-import { Settings, Users, Info, Play, ChevronDown, ChevronUp, Check } from "lucide-react";
+import { Settings, Users, Info, Play, ChevronDown, ChevronUp, Check, MoreVertical, UserX, Flag } from "lucide-react";
 import { Avatar } from "../../components/ui/avatar";
 import { cn } from "../../utils/utils";
 import { getAvatarUrl, getAvatarForPlayer } from "../../utils/avatarUtils";
 import PlayerVoiceControls from "../voice/PlayerVoiceControls";
 import GlobalSpeakerControl from "../voice/GlobalSpeakerControl";
 import { voiceService } from "../../services/voiceService";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../../components/ui/dropdown-menu";
+import { VoteKickModal } from "../../components/common/VoteKickModal";
 
 interface LobbyProps {
   room: Room;
@@ -25,6 +32,12 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
   const [copied, setCopied] = useState(false);
   const [hoveredSetting, setHoveredSetting] = useState<string | null>(null);
   const [settingsExpanded, setSettingsExpanded] = useState(false);
+  const [voteKickModal, setVoteKickModal] = useState<{
+    isOpen: boolean;
+    initiatorName: string;
+    targetPlayerName: string;
+    targetPlayerId: string;
+  } | null>(null);
   const isHost = room.creator === socketId;
   const isGameStarted = room.gameState.roomState !== RoomState.NOT_STARTED;
 
@@ -162,6 +175,39 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
       }));
     };
 
+    const handleVoteKickInitiated = (data: { 
+      initiatorId: string;
+      initiatorName: string;
+      targetId: string;
+      targetName: string;
+    }) => {
+      console.log('🗳️ Vote kick initiated:', data);
+      // Show modal for all users except the initiator (they already voted by initiating)
+      // But DO show it to the target player so they can vote too
+      if (socketId !== data.initiatorId) {
+        setVoteKickModal({
+          isOpen: true,
+          initiatorName: data.initiatorName,
+          targetPlayerName: data.targetName,
+          targetPlayerId: data.targetId,
+        });
+      }
+    };
+
+    const handleKicked = () => {
+      console.log('❌ You have been kicked from the room');
+      // Clean up voice chat before redirecting
+      try {
+        voiceService.leaveVoiceChat();
+      } catch (error) {
+        console.error("Error cleaning up voice chat:", error);
+      }
+      // Redirect to home page
+      setTimeout(() => {
+        window.location.href = "/";
+      }, 100);
+    };
+
     socket.on(GameEvent.PLAYER_JOINED, handlePlayerJoined);
     socket.on(GameEvent.PLAYER_LEFT, handlePlayerLeft);
     socket.on(GameEvent.PLAYER_DISCONNECTED, handlePlayerDisconnected);
@@ -169,6 +215,8 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
     socket.on(GameEvent.JOINED_ROOM, handleRoomUpdate);
     socket.on(GameEvent.SETTINGS_CHANGED, handleSettingsUpdated);
     socket.on(GameEvent.HOST_TRANSFERRED, handleHostTransferred);
+    socket.on(GameEvent.VOTE_KICK_INITIATED, handleVoteKickInitiated);
+    socket.on(GameEvent.KICKED, handleKicked);
 
     return () => {
       socket.off(GameEvent.PLAYER_JOINED, handlePlayerJoined);
@@ -178,6 +226,8 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
       socket.off(GameEvent.JOINED_ROOM, handleRoomUpdate);
       socket.off(GameEvent.SETTINGS_CHANGED, handleSettingsUpdated);
       socket.off(GameEvent.HOST_TRANSFERRED, handleHostTransferred);
+      socket.off(GameEvent.VOTE_KICK_INITIATED, handleVoteKickInitiated);
+      socket.off(GameEvent.KICKED, handleKicked);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [socketId]);
@@ -260,6 +310,29 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
       return "ring-blue-500";
     }
     return "ring-green-500";
+  };
+
+  const handleInitiateKick = (targetPlayer: Player) => {
+    console.log('🚫 Initiating kick vote for:', targetPlayer.name);
+    socketService.emit(GameEvent.VOTE_KICK, targetPlayer.playerId);
+  };
+
+  const handleVote = (vote: 'upvote' | 'downvote') => {
+    if (!voteKickModal) return;
+    
+    console.log('🗳️ Casting vote:', vote, 'for player:', voteKickModal.targetPlayerId);
+    socketService.emit(GameEvent.VOTE_KICK_CAST, {
+      targetPlayerId: voteKickModal.targetPlayerId,
+      vote,
+    });
+    
+    // Close modal immediately after voting
+    setVoteKickModal(null);
+  };
+
+  const handleCloseVoteModal = () => {
+    // Allow closing without voting (abstain)
+    setVoteKickModal(null);
   };
 
   return (
@@ -558,12 +631,45 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
                   const avatarId = player.appearance?.[0] || player.avatarId || getAvatarForPlayer(player.playerId);
                   const avatarUrl = getAvatarUrl(avatarId);
                   const isDisconnected = disconnectedPlayers.has(player.playerId);
+                  const isCurrentUser = player.playerId === socketId;
 
                   return (
                     <div
                       key={player.playerId}
-                      className="flex flex-col items-center gap-1.5 md:gap-2 p-1.5 md:p-2 rounded-xl hover:bg-white/40 dark:hover:bg-gray-800/40 transition-colors"
+                      className="relative flex flex-col items-center gap-1.5 md:gap-2 p-1.5 md:p-2 rounded-xl hover:bg-white/40 dark:hover:bg-gray-800/40 transition-colors"
                     >
+                      {/* Dropdown menu - Top Right (only for other players, not yourself) */}
+                      {!isCurrentUser && (
+                        <div className="absolute top-0 right-0 z-20">
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <button className="p-1 rounded-full bg-white/80 dark:bg-gray-800/80 hover:bg-white dark:hover:bg-gray-800 transition-colors shadow-md">
+                                <MoreVertical className="w-3 h-3 md:w-4 md:h-4 text-gray-600 dark:text-gray-400" />
+                              </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-48">
+                              <DropdownMenuItem
+                                onClick={() => handleInitiateKick(player)}
+                                className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400 cursor-pointer"
+                              >
+                                <UserX className="w-4 h-4 mr-2" />
+                                Kick Player
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() => {
+                                  // TODO: Implement report functionality
+                                  console.log('Report player:', player.name);
+                                }}
+                                className="text-orange-600 dark:text-orange-400 focus:text-orange-600 dark:focus:text-orange-400 cursor-pointer"
+                              >
+                                <Flag className="w-4 h-4 mr-2" />
+                                Report Player
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
+                      )}
+
                       {/* Avatar with ring and HOST/YOU badge */}
                       <div className="relative group">
                         {/* HOST pill in top-right corner */}
@@ -744,6 +850,17 @@ export function Lobby({ room: initialRoom, socketId }: LobbyProps) {
             customWords: room.settings.customWords,
             onlyCustomWords: room.settings.onlyCustomWords,
           }}
+        />
+      )}
+
+      {/* Vote Kick Modal */}
+      {voteKickModal && (
+        <VoteKickModal
+          isOpen={voteKickModal.isOpen}
+          initiatorName={voteKickModal.initiatorName}
+          targetPlayerName={voteKickModal.targetPlayerName}
+          onVote={handleVote}
+          onClose={handleCloseVoteModal}
         />
       )}
     </div>

@@ -27,7 +27,7 @@ const ResizeHandle: React.FC<ResizeHandleProps> = ({
   return (
     <div
       className={cn(
-        "relative w-full h-2 shrink-0 touch-none cursor-ns-resize group z-10",
+        "relative w-full h-2 shrink-0 touch-none cursor-ns-resize group",
         "bg-border hover:bg-primary-400 transition-colors duration-150",
         isResizing && "bg-primary-500",
         className

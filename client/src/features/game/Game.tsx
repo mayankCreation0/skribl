@@ -7,14 +7,9 @@ import GameHeader from "./GameHeader";
 import useIsMobile from "../../hooks/useIsMobile";
 import OverlayContent from "./OverlayContent";
 import AudioManager from "./Audio/AudioManager";
-import MessagesContext from "../../context/MessagesContext";
 import ToastStack from "./Overlay/ToastMessage";
-import Logo from "../../components/layout/Logo";
 import useResizablePanel from "../../hooks/useResizablePanel";
 import ResizeHandle from "../../components/common/ResizeHandle";
-import { ThemeToggle } from "../../components/common/ThemeToggle";
-import { ConnectionStatus } from "../../components/common/ConnectionStatus";
-import GlobalSpeakerControl from "../voice/GlobalSpeakerControl";
 
 const Game = ({ room }: { room: Room }) => {
   const isMobile = useIsMobile();
@@ -34,7 +29,7 @@ const Game = ({ room }: { room: Room }) => {
   }, []);
 
   return (
-    <MessagesContext>
+    <>
       <AudioManager />
 
       {isMobile ? (
@@ -46,7 +41,7 @@ const Game = ({ room }: { room: Room }) => {
           <GameHeader />
 
           <div
-            className="relative overflow-hidden min-h-0 shadow-lg z-10"
+            className="relative overflow-hidden min-h-0 shadow-lg"
             style={{ height: `${topHeight}%` }}
           >
             <GameCanvas room={room} />
@@ -75,7 +70,9 @@ const Game = ({ room }: { room: Room }) => {
             </div>
 
             {/* Full width chat input at bottom */}
-            <ChatInput />
+            <div className="shrink-0">
+              <ChatInput />
+            </div>
           </div>
         </div>
       ) : (
@@ -110,7 +107,7 @@ const Game = ({ room }: { room: Room }) => {
           </div>
         </div>
       )}
-    </MessagesContext>
+    </>
   );
 };
 

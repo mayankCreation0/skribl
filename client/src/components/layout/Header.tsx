@@ -1,16 +1,16 @@
 import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { ConnectionStatus } from "../common/ConnectionStatus";
 import { ThemeToggle } from "../common/ThemeToggle";
 import { Room, GameEvent, GameState, EndTurnData } from "../../types";
 import { socket } from "../../services/socket";
 import { useRoom } from "../../context/RoomContext";
 import { AnimatePresence, motion } from "framer-motion";
-import { Clock, Pause, Home, MessageCircle, Copy, Check, Music } from "lucide-react";
+import { Clock, Pause, Home, MessageCircle, Copy, Check, Music, Plus } from "lucide-react";
 import useIsMobile from "../../hooks/useIsMobile";
 import { cn } from "../../utils/utils";
 import { voiceService } from "../../services/voiceService";
 import Logo from "./Logo";
-import GlobalSpeakerControl from "../../features/voice/GlobalSpeakerControl";
 import { getAvatarUrl } from "../../utils/avatarUtils";
 import MusicPlayerModal from "../common/MusicPlayerModal";
 import socketService from "../../services/socket";
@@ -308,6 +308,21 @@ export const Header: React.FC<HeaderProps> = ({
             <ConnectionStatus />
           </div>
           <div className="flex items-center gap-2">
+            <Link
+              to="/add-words"
+              className="hidden md:flex items-center gap-2 px-3 py-2 rounded-xl bg-gradient-to-r from-purple-500 to-blue-500 hover:from-purple-600 hover:to-blue-600 text-white font-medium transition-all shadow-lg hover:shadow-xl"
+              title="Add New Words"
+            >
+              <Plus className="w-4 h-4" />
+              <span className="text-sm">Add Words</span>
+            </Link>
+            <Link
+              to="/add-words"
+              className="md:hidden p-2 rounded-xl bg-gradient-to-r from-purple-500 to-blue-500 hover:from-purple-600 hover:to-blue-600 text-white transition-all shadow-lg hover:shadow-xl"
+              title="Add New Words"
+            >
+              <Plus className="w-5 h-5" />
+            </Link>
             <button
               onClick={() => setShowMusicPlayer(true)}
               className="p-2 rounded-xl bg-white/40 dark:bg-black/30 border border-white/30 dark:border-white/10 hover:bg-white/60 dark:hover:bg-black/40 transition-colors"

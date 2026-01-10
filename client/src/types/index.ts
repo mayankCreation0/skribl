@@ -42,6 +42,9 @@ export enum GameEvent {
   GUESS_HINT = "guessHint",
   GAME_STATE = "gameState",
   KICKING_VOTE = "kickVote",
+  VOTE_KICK_INITIATED = "voteKickInitiated",
+  VOTE_KICK_CAST = "voteKickCast",
+  VOTE_KICK_RESULT = "voteKickResult",
   KICKED = "kicked",
 
   // Voice Events

@@ -11,6 +11,7 @@ import { Toaster } from "../components/ui/toaster";
 import { useGameFlow } from "../hooks/useGameFlow";
 import { useFullscreenMode } from "../hooks/useFullscreenMode";
 import { Player } from "../types";
+import MessagesContext from "../context/MessagesContext";
 
 const Home: React.FC = () => {
   const { room, shouldShowLobby, shouldShowGame } = useGameFlow();
@@ -106,37 +107,39 @@ const Home: React.FC = () => {
 
   return (
     <ErrorBoundary>
-      <div className="h-full w-screen flex flex-col bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-blue-500/10 dark:from-purple-900/20 dark:via-pink-900/20 dark:to-blue-900/20 overflow-hidden">
-        {/* Main Content */}
-        <main className={"  h-full w-full flex flex-col"}>
-          <Header 
-            type={headerType} 
-            room={room}
-            showChat={showChat}
-            setShowChat={setShowChat}
-            chatMessages={chatMessages}
-            chatMessage={chatMessage}
-            setChatMessage={setChatMessage}
-            handleSendMessage={handleSendMessage}
-            chatRef={chatRef}
-            chatDropdownRef={chatDropdownRef}
-            copied={copied}
-            handleCopyUrl={handleCopyUrl}
-            socketId={socket.id || ""}
-            unreadChatCount={unreadChatCount}
-          />
-          {shouldShowGame && <Game room={room!} />}
-          {shouldShowLobby && <Lobby room={room!} socketId={socket.id || ""} />}
-          {!room && <JoinGameForm />}
-        </main>
+      <MessagesContext>
+        <div className={`h-full w-screen flex flex-col bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-blue-500/10 dark:from-purple-900/20 dark:via-pink-900/20 dark:to-blue-900/20 ${room ? 'overflow-hidden' : 'overflow-y-auto overflow-x-hidden'}`}>
+          {/* Main Content */}
+          <main className={`w-full flex flex-col ${room ? 'h-full' : 'min-h-full'}`}>
+            <Header 
+              type={headerType} 
+              room={room}
+              showChat={showChat}
+              setShowChat={setShowChat}
+              chatMessages={chatMessages}
+              chatMessage={chatMessage}
+              setChatMessage={setChatMessage}
+              handleSendMessage={handleSendMessage}
+              chatRef={chatRef}
+              chatDropdownRef={chatDropdownRef}
+              copied={copied}
+              handleCopyUrl={handleCopyUrl}
+              socketId={socket.id || ""}
+              unreadChatCount={unreadChatCount}
+            />
+            {shouldShowGame && <Game room={room!} />}
+            {shouldShowLobby && <Lobby room={room!} socketId={socket.id || ""} />}
+            {!room && <JoinGameForm />}
+          </main>
 
-        {/* Toast Notifications */}
-        <Toaster />
-        
-        {/* PWA Prompts */}
-        <PWAInstallPrompt />
-        <PWAUpdatePrompt />
-      </div>
+          {/* Toast Notifications */}
+          <Toaster />
+          
+          {/* PWA Prompts */}
+          <PWAInstallPrompt />
+          <PWAUpdatePrompt />
+        </div>
+      </MessagesContext>
     </ErrorBoundary>
   );
 };

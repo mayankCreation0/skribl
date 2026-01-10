@@ -2,7 +2,7 @@ import { GameEvent, Player } from "../../types";
 import { motion } from "framer-motion";
 import clsx from "clsx";
 import { useRoom } from "../../context/RoomContext";
-import { VolumeXIcon } from "lucide-react";
+import { VolumeXIcon, MoreVertical, UserX, Flag } from "lucide-react";
 import { socket } from "../../services/socket";
 import Dialog from "../../components/ui/Dialog";
 import { useState, useRef, useEffect } from "react";
@@ -11,17 +11,25 @@ import RoomLink from "../room/RoomLink";
 import { getAvatarUrl, getAvatarForPlayer } from "../../utils/avatarUtils";
 import useIsMobile from "../../hooks/useIsMobile";
 import PlayerVoiceControls from "../voice/PlayerVoiceControls";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../../components/ui/dropdown-menu";
 
 export default function PlayerCard({
   player,
   index,
   isReconnecting = false,
+  onInitiateKick,
 }: {
   player: Player;
   index: number;
   isReconnecting?: boolean;
+  onInitiateKick?: (player: Player) => void;
 }) {
-  const { currentPlayer, mutePlayer, mutedPlayers, removeMute, players } =
+  const { currentPlayer, mutePlayer, mutedPlayers, removeMute } =
     useRoom();
   const [isOpen, setIsOpen] = useState(false);
   const isPlayerSelf = player.playerId === socket.id;
@@ -177,17 +185,50 @@ export default function PlayerCard({
           </p>
           </div>
 
-          {/* Voice - Vertical */}
-          <PlayerVoiceControls
-            playerId={player.playerId}
-            isMe={isPlayerSelf}
-            size="sm"
-            vertical={true}
-          />
+          {/* Voice Controls + Dropdown Menu Container */}
+          <div className="flex items-center gap-1 shrink-0">
+            {/* Voice - Vertical */}
+            <PlayerVoiceControls
+              playerId={player.playerId}
+              isMe={isPlayerSelf}
+              size="sm"
+              vertical={true}
+            />
 
-          {isMuted && (
-            <VolumeXIcon className="w-2 h-2 text-gray-500" />
-          )}
+            {isMuted && (
+              <VolumeXIcon className="w-2 h-2 text-gray-500" />
+            )}
+
+            {/* Dropdown menu (only for other players) */}
+            {!isPlayerSelf && onInitiateKick && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button className="p-1 rounded-full bg-white/80 dark:bg-gray-800/80 hover:bg-white dark:hover:bg-gray-800 transition-colors shadow-md">
+                    <MoreVertical className="w-3 h-3 text-gray-600 dark:text-gray-400" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  <DropdownMenuItem
+                    onClick={() => onInitiateKick(player)}
+                    className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400 cursor-pointer"
+                  >
+                    <UserX className="w-4 h-4 mr-2" />
+                    Kick Player
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      // TODO: Implement report functionality
+                      console.log('Report player:', player.name);
+                    }}
+                    className="text-orange-600 dark:text-orange-400 focus:text-orange-600 dark:focus:text-orange-400 cursor-pointer"
+                  >
+                    <Flag className="w-4 h-4 mr-2" />
+                    Report Player
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </div>
         </motion.div>
 
         <Dialog title={player.name} isOpen={isOpen} onClose={onClose}>
@@ -296,7 +337,7 @@ export default function PlayerCard({
           <p className="text-[10px] text-gray-500">pts</p>
         </div>
 
-        {/* Voice + Mute - Vertical */}
+        {/* Voice + Mute + Dropdown Menu - Vertical Container */}
         <div className="flex flex-col items-center gap-1 shrink-0 w-6">
           <PlayerVoiceControls
             playerId={player.playerId}
@@ -306,6 +347,36 @@ export default function PlayerCard({
           />
           {isMuted && (
             <VolumeXIcon className="w-3 h-3 text-gray-500" />
+          )}
+          
+          {/* Dropdown menu (only for other players) */}
+          {!isPlayerSelf && onInitiateKick && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button className="p-0.5 rounded-full bg-white/80 dark:bg-gray-800/80 hover:bg-white dark:hover:bg-gray-800 transition-colors shadow-sm mt-0.5">
+                  <MoreVertical className="w-3 h-3 text-gray-600 dark:text-gray-400" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuItem
+                  onClick={() => onInitiateKick(player)}
+                  className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400 cursor-pointer"
+                >
+                  <UserX className="w-4 h-4 mr-2" />
+                  Kick Player
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => {
+                    // TODO: Implement report functionality
+                    console.log('Report player:', player.name);
+                  }}
+                  className="text-orange-600 dark:text-orange-400 focus:text-orange-600 dark:focus:text-orange-400 cursor-pointer"
+                >
+                  <Flag className="w-4 h-4 mr-2" />
+                  Report Player
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
         </div>
       </motion.div>

@@ -24,6 +24,15 @@ import {
   HINTS_TIME,
   WINNER_SHOW_TIME,
   WORDCHOOSE_TIME,
+  GUESSER_BASE_POINTS,
+  GUESSER_MIN_POINTS,
+  SCORE_TIER_1_END,
+  SCORE_TIER_1_PENALTY,
+  SCORE_TIER_2_END,
+  SCORE_TIER_2_PENALTY,
+  SCORE_TIER_3_END,
+  SCORE_TIER_3_PENALTY,
+  SCORE_TIER_4_PENALTY,
 } from "../constants";
 import { GameMetrics } from "../utils/metrics";
 import { logger } from "../config/logger";
@@ -70,6 +79,15 @@ export async function startGame(room: Room, io: Server) {
   room.gameState.guessedWords = [];
   room.gameState.drawingData = [];
   room.gameState.hintLetters = [];
+  
+  // Reset all player scores for new game
+  room.players = room.players.map((player) => ({
+    ...player,
+    score: 0,
+    guessed: false,
+    guessedAt: null
+  }));
+  
   (room.gameState.roomState = RoomState.CHOOSING_WORD),
     await setRedisRoom(room.roomId, room);
   io.to(room.roomId).emit(GameEvent.GAME_STARTED, room);
@@ -386,6 +404,51 @@ export async function wordSelected(roomId: string, word: string, io: Server) {
   }
 }
 
+/**
+ * Calculate guesser points using progressive time-based penalty system
+ * - 0-30 sec: -5 pts/sec
+ * - 30-60 sec: -10 pts/sec
+ * - 60-90 sec: -15 pts/sec
+ * - 90+ sec: -20 pts/sec
+ * Minimum: 25 points (floor)
+ */
+function calculateGuesserPoints(guessTimeInSeconds: number): number {
+  let deduction = 0;
+  let remainingTime = guessTimeInSeconds;
+  
+  // Tier 1: 0-30 seconds (-5 pts/sec)
+  if (remainingTime > 0) {
+    const tier1Time = Math.min(remainingTime, SCORE_TIER_1_END);
+    deduction += tier1Time * SCORE_TIER_1_PENALTY;
+    remainingTime -= tier1Time;
+  }
+  
+  // Tier 2: 30-60 seconds (-10 pts/sec)
+  if (remainingTime > 0) {
+    const tier2Duration = SCORE_TIER_2_END - SCORE_TIER_1_END; // 30 seconds
+    const tier2Time = Math.min(remainingTime, tier2Duration);
+    deduction += tier2Time * SCORE_TIER_2_PENALTY;
+    remainingTime -= tier2Time;
+  }
+  
+  // Tier 3: 60-90 seconds (-15 pts/sec)
+  if (remainingTime > 0) {
+    const tier3Duration = SCORE_TIER_3_END - SCORE_TIER_2_END; // 30 seconds
+    const tier3Time = Math.min(remainingTime, tier3Duration);
+    deduction += tier3Time * SCORE_TIER_3_PENALTY;
+    remainingTime -= tier3Time;
+  }
+  
+  // Tier 4: After 90 seconds (-20 pts/sec)
+  if (remainingTime > 0) {
+    deduction += remainingTime * SCORE_TIER_4_PENALTY;
+  }
+  
+  // Calculate final points with floor minimum
+  const finalPoints = GUESSER_BASE_POINTS - Math.round(deduction);
+  return Math.max(finalPoints, GUESSER_MIN_POINTS);
+}
+
 export async function givePoints(roomId: string, drawerIndex: number) {
   const room = await getRedisRoom(roomId);
   if (!room) return;
@@ -394,30 +457,29 @@ export async function givePoints(roomId: string, drawerIndex: number) {
   const playersWhoGuessed = room.players.filter((player) => player.guessed);
   
   if (playersWhoGuessed.length === 0) {
-    // No one guessed - no points awarded
+    // No one guessed - no points awarded to drawer either
     await setRedisRoom(room.roomId, room);
     return;
   }
 
-  // Award points to guessers based on how quickly they guessed
+  // Award points to guessers using progressive time-based scoring
   playersWhoGuessed.forEach((player) => {
-    const basePoints = 200;
     const guessedAtTime = new Date(player.guessedAt ?? roundStartTime);
     const guessTime = Math.abs((guessedAtTime.getTime() - roundStartTime.getTime()) / 1000);
     
-    // Points decrease over time: 200 points at start, decreasing by 1 point per second
-    // Minimum 50 points if guessed correctly
-    const timeBasedPoints = Math.max(basePoints - guessTime, 50);
-    player.score += Math.round(timeBasedPoints);
+    const pointsAwarded = calculateGuesserPoints(guessTime);
+    player.score += pointsAwarded;
     
     logger.debug("Points awarded to guesser", {
       playerName: player.name,
       guessTime: `${guessTime.toFixed(2)}s`,
-      pointsAwarded: Math.round(timeBasedPoints),
+      pointsAwarded,
+      basePoints: GUESSER_BASE_POINTS,
+      minPoints: GUESSER_MIN_POINTS,
     });
   });
 
-  // Award points to drawer using the passed drawer index
+  // Award points to drawer: base + bonus per correct guess
   const drawer = room.players[drawerIndex];
   if (drawer) {
     const drawerPoints = DRAWER_POINTS + playersWhoGuessed.length * BONUS_PER_GUESS;
@@ -427,6 +489,8 @@ export async function givePoints(roomId: string, drawerIndex: number) {
       playerName: drawer.name,
       drawerIndex,
       basePoints: DRAWER_POINTS,
+      bonusPerGuess: BONUS_PER_GUESS,
+      correctGuesses: playersWhoGuessed.length,
       bonusPoints: playersWhoGuessed.length * BONUS_PER_GUESS,
       totalPoints: drawerPoints,
     });
@@ -447,6 +511,15 @@ export async function endGame(roomId: string, io: Server) {
   room.gameState.guessedWords = [];
   room.gameState.roomState = RoomState.NOT_STARTED;
   room.vote_kickers = [];
+  
+  // Reset all player scores when game ends
+  room.players = room.players.map((player) => ({
+    ...player,
+    score: 0,
+    guessed: false,
+    guessedAt: null
+  }));
+  
   await setRedisRoom(roomId, room);
   io.to(roomId).emit(GameEvent.GAME_ENDED, { room, time: WINNER_SHOW_TIME });
 
@@ -570,10 +643,16 @@ export const handlePlayerLeft = async (socket: Socket, io: Server) => {
   // Track metrics
   GameMetrics.trackPlayerLeft();
   
+  // CRITICAL: Immediately delete public rooms when last player leaves
+  // For public rooms, don't wait for reconnection grace period
   if (room.players.length === 0) {
     clearAllRoomTimers(room.roomId); // Clear all timers before deletion
     await deleteRedisRoom(room.roomId);
     GameMetrics.trackRoomDeleted();
+    logger.info("Room deleted - all players left", { 
+      roomId: room.roomId, 
+      isPrivate: room.isPrivate 
+    });
     return;
   }
 
@@ -619,12 +698,6 @@ export const handlePlayerLeft = async (socket: Socket, io: Server) => {
   // Also emit JOINED_ROOM to sync all clients with authoritative room state
   // This ensures host transfer and game state reset are reflected immediately in all clients
   io.to(room.roomId).emit(GameEvent.JOINED_ROOM, room);
-
-  if (room.players.length <= 0) {
-    clearAllRoomTimers(room.roomId);
-    await deleteRedisRoom(room.roomId);
-    GameMetrics.trackRoomDeleted();
-  }
 };
 
 export const handleSettingsChange = async (
@@ -1041,43 +1114,155 @@ export async function handleVoteKick(
   const room = await getRoomFromSocket(socket);
   if (!room) return;
 
-  const voteKickers = room.vote_kickers;
-  const player = room.players.find((e) => e.playerId === playerId);
-  if (!player) return;
+  const targetPlayer = room.players.find((e) => e.playerId === playerId);
+  if (!targetPlayer) return;
 
-  const voter = room.players.find((e) => e.playerId === socket.id);
-  if (!voter) return;
+  const initiator = room.players.find((e) => e.playerId === socket.id);
+  if (!initiator) return;
 
-  const voteKicker = voteKickers.find((e) => e[0] === playerId);
-  if (!voteKicker) {
-    voteKickers.push([playerId, [voter.playerId]]);
-  } else {
-    if (voteKicker[1].includes(voter.playerId)) return;
-    voteKicker[1].push(voter.playerId);
+  // Check if there's already an active vote kick
+  if (room.activeVoteKick) {
+    logger.warn("Vote kick already in progress", { roomId: room.roomId });
+    return;
   }
 
-  const votesNeeded = Math.ceil(room.players.length / 2);
-  const votes = voteKickers.find((e) => e[0] === playerId)?.[1].length ?? 0;
+  // Initialize new vote kick with initiator's vote as "upvote" (they want to kick)
+  room.activeVoteKick = {
+    targetPlayerId: playerId,
+    initiatorPlayerId: socket.id,
+    votes: { [socket.id]: 'upvote' }, // Use Record instead of Map for Redis serialization
+    startedAt: Date.now(),
+  };
 
-  io.to(room.roomId).emit(GameEvent.KICKING_VOTE, {
-    voter: voter.name,
-    player: player.name,
-    votes,
-    votesNeeded,
+  await setRedisRoom(room.roomId, room);
+
+  // Notify all players about the vote kick
+  io.to(room.roomId).emit(GameEvent.VOTE_KICK_INITIATED, {
+    initiatorId: socket.id,
+    initiatorName: initiator.name,
+    targetId: playerId,
+    targetName: targetPlayer.name,
   });
 
   // Track metrics
   GameMetrics.trackVoteKick();
 
-  if (votes >= votesNeeded) {
-    room.players = room.players.filter((e) => e.playerId !== playerId);
-    room.vote_kickers = room.vote_kickers.filter((e) => e[0] !== playerId);
-    io.to(room.roomId).emit(GameEvent.PLAYER_LEFT, player);
-    io.to(playerId).emit(GameEvent.KICKED);
-    io.sockets.sockets.get(playerId)?.leave(room.roomId);
+  logger.info("Vote kick initiated", {
+    roomId: room.roomId,
+    initiator: initiator.name,
+    target: targetPlayer.name,
+  });
+}
+
+export async function handleVoteKickCast(
+  socket: Socket,
+  io: Server,
+  targetPlayerId: string,
+  vote: 'upvote' | 'downvote'
+) {
+  const room = await getRoomFromSocket(socket);
+  if (!room) return;
+
+  // Check if there's an active vote
+  if (!room.activeVoteKick || room.activeVoteKick.targetPlayerId !== targetPlayerId) {
+    logger.warn("No active vote kick for this player", { roomId: room.roomId, targetPlayerId });
+    return;
+  }
+
+  const voter = room.players.find((e) => e.playerId === socket.id);
+  if (!voter) return;
+
+  // Record the vote
+  room.activeVoteKick.votes[socket.id] = vote;
+
+  await setRedisRoom(room.roomId, room);
+
+  const totalVotes = Object.keys(room.activeVoteKick.votes).length;
+
+  logger.info("Vote cast", {
+    roomId: room.roomId,
+    voter: voter.name,
+    vote,
+    totalVotes,
+    totalPlayers: room.players.length,
+  });
+
+  // Check if all players have voted
+  if (totalVotes === room.players.length) {
+    await finalizeVoteKick(room, io);
+  }
+}
+
+async function finalizeVoteKick(room: Room, io: Server) {
+  if (!room.activeVoteKick) return;
+
+  const { targetPlayerId, votes } = room.activeVoteKick;
+  
+  // Count votes
+  let upvotes = 0;
+  let downvotes = 0;
+  
+  Object.values(votes).forEach((vote) => {
+    if (vote === 'upvote') upvotes++;
+    else downvotes++;
+  });
+
+  const targetPlayer = room.players.find((p) => p.playerId === targetPlayerId);
+  const shouldKick = upvotes > downvotes;
+
+  logger.info("Vote kick finalized", {
+    roomId: room.roomId,
+    target: targetPlayer?.name,
+    upvotes,
+    downvotes,
+    shouldKick,
+  });
+
+  // Emit result to chat
+  io.to(room.roomId).emit(GameEvent.VOTE_KICK_RESULT, {
+    targetName: targetPlayer?.name || "Unknown",
+    upvotes,
+    downvotes,
+    kicked: shouldKick,
+  });
+
+  if (shouldKick && targetPlayer) {
+    const wasHost = room.creator === targetPlayerId;
+    
+    // Remove player from room
+    room.players = room.players.filter((e) => e.playerId !== targetPlayerId);
+    
+    // If kicked player was host, transfer host to next player
+    if (wasHost && room.isPrivate && room.players.length > 0) {
+      const { transferHost } = await import("../utils/hostTransfer");
+      await transferHost(room, io, targetPlayerId);
+      logger.info("Host transferred after kick", {
+        roomId: room.roomId,
+        oldHost: targetPlayerId,
+        newHost: room.creator
+      });
+    }
+    
+    // Clear vote kick data
+    room.activeVoteKick = undefined;
+    
+    await setRedisRoom(room.roomId, room);
+
+    // Notify all players
+    io.to(room.roomId).emit(GameEvent.PLAYER_LEFT, targetPlayer);
+    io.to(targetPlayerId).emit(GameEvent.KICKED);
+    
+    // Force disconnect the kicked player from the room
+    const kickedSocket = io.sockets.sockets.get(targetPlayerId);
+    if (kickedSocket) {
+      kickedSocket.leave(room.roomId);
+    }
     
     // Track player kicked
     GameMetrics.trackPlayerKicked();
+  } else {
+    // Clear vote kick data - player stays
+    room.activeVoteKick = undefined;
+    await setRedisRoom(room.roomId, room);
   }
-  await setRedisRoom(room.roomId, room);
 }

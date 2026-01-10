@@ -102,7 +102,13 @@ export interface Room {
   gameState: GameState; // Current state of the game
   settings: Settings;
   isPrivate: boolean;
-  vote_kickers: [string, string[]][];
+  vote_kickers: [string, string[]][]; // Legacy vote kick tracking
+  activeVoteKick?: {
+    targetPlayerId: string;
+    initiatorPlayerId: string;
+    votes: Record<string, 'upvote' | 'downvote'>; // Use Record instead of Map for Redis serialization
+    startedAt: number;
+  };
 }
 
 export enum Languages {
@@ -156,6 +162,9 @@ export enum GameEvent {
   GUESS_HINT = "guessHint",
   GAME_STATE = "gameState",
   KICKING_VOTE = "kickVote",
+  VOTE_KICK_INITIATED = "voteKickInitiated",
+  VOTE_KICK_CAST = "voteKickCast",
+  VOTE_KICK_RESULT = "voteKickResult",
   KICKED = "kicked",
   HOST_TRANSFERRED = "hostTransferred",
 

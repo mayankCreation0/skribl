@@ -202,6 +202,14 @@ export async function getPublicRoom(
       
       if (!room) continue;
       
+      // Skip rooms with 0 players (ghost rooms that are about to be deleted)
+      if (room.players.length === 0) {
+        logger.warn("Found ghost public room with 0 players, skipping", { roomId });
+        // Clean up ghost room immediately
+        await deleteRedisRoom(roomId);
+        continue;
+      }
+      
       // Check if room has space and matches language
       if (
         room.players.length < room.settings.players &&
