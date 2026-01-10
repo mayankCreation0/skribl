@@ -18,17 +18,31 @@ export default function MessagesContext({
   children: React.ReactNode;
 }) {
   const [messages, setMessages] = useState<IMessage[]>([]);
-  const { currentPlayer, me, myTurn, mutedPlayers } = useRoom();
+  const { currentPlayer, mutedPlayers } = useRoom();
 
   function addMessageToChat(message: string, player: Player) {
     if (player.guessed && player.playerId != socket.id) return;
     if (mutedPlayers.includes(player.playerId)) return;
-    if (myTurn) {
+    
+    // Check if this is a reaction message
+    if (message.startsWith('👍 REACTION:LIKE:') || message.startsWith('👎 REACTION:DISLIKE:')) {
+      const isLike = message.startsWith('👍 REACTION:LIKE:');
+      const playerName = message.split(':')[2];
+      const emoji = isLike ? '👍' : '👎';
+      const action = isLike ? 'liked' : 'disliked';
+      
       setMessages((prevMessages) => [
         ...prevMessages,
-        { sender: player.name, message, type: MessageType.GuessClose },
+        {
+          sender: playerName,
+          message: `${emoji} ${action} the drawing`,
+          type: MessageType.Reaction,
+        },
       ]);
+      return;
     }
+    
+    // Regular guess message
     setMessages((prevMessages) => [
       ...prevMessages,
       { sender: player.name, message, type: MessageType.Guess },

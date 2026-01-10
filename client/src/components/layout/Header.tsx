@@ -10,7 +10,6 @@ import useIsMobile from "../../hooks/useIsMobile";
 import { cn } from "../../utils/utils";
 import { voiceService } from "../../services/voiceService";
 import Logo from "./Logo";
-import GlobalSpeakerControl from "../../features/voice/GlobalSpeakerControl";
 import { getAvatarUrl } from "../../utils/avatarUtils";
 import MusicPlayerModal from "../common/MusicPlayerModal";
 import socketService from "../../services/socket";

@@ -3,6 +3,9 @@ import socketService, { socket } from "../../services/socket";
 import { GameEvent, Languages, PlayerData } from "../../types";
 import { Button } from "../../components/ui/button";
 import AvatarSelector from "../../components/common/AvatarSelector";
+import HowToPlay from "../../components/common/HowToPlay";
+import ScrollToTop from "../../components/common/ScrollToTop";
+import Footer from "../../components/common/Footer";
 import {
   getPlayerProfile,
   savePlayerProfile,
@@ -27,6 +30,9 @@ export default function JoinGameForm() {
   const [avatarId, setAvatarId] = useState<number>(
     () => savedProfile?.appearance[0] || getRandomAvatarId()
   );
+  
+  // Track socket connection status to prevent premature button clicks
+  const [isSocketConnected, setIsSocketConnected] = useState(socket.connected);
   // Get language from localStorage with validation
   const getValidLanguage = (): Languages => {
     const stored = localStorage.getItem("language");
@@ -131,6 +137,30 @@ export default function JoinGameForm() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Empty deps - only run once on mount
+
+  // Track socket connection status
+  useEffect(() => {
+    const handleConnect = () => {
+      console.log('✅ Socket connected - enabling buttons');
+      setIsSocketConnected(true);
+    };
+
+    const handleDisconnect = () => {
+      console.log('❌ Socket disconnected - disabling buttons');
+      setIsSocketConnected(false);
+    };
+
+    // Set initial status
+    setIsSocketConnected(socket.connected);
+
+    socket.on('connect', handleConnect);
+    socket.on('disconnect', handleDisconnect);
+
+    return () => {
+      socket.off('connect', handleConnect);
+      socket.off('disconnect', handleDisconnect);
+    };
+  }, []);
 
   // Separate effect for socket event handlers
   useEffect(() => {
@@ -282,8 +312,8 @@ export default function JoinGameForm() {
   };
 
   return (
-    <div className="flex px-4 flex-col max-h-full min-h-fit m-auto items-center justify-center w-full fade-in animate-in duration-500 overflow-y-auto overflow-x-hidden scrollbar-hide">
-      <div className="w-full max-w-md h-full lg:max-w-2xl">
+    <div className="flex px-4 flex-col min-h-fit m-auto items-center justify-start w-full fade-in animate-in duration-500 py-4 md:py-8 pb-8">
+      <div className="w-full max-w-md lg:max-w-2xl">
         {/* Main Card */}
         <div className="relative bg-white/90 dark:bg-black/90 backdrop-blur-sm rounded-2xl md:rounded-3xl overflow-hidden border border-gray-200 dark:border-gray-800">
           
@@ -346,9 +376,11 @@ export default function JoinGameForm() {
                 <button
                   className="brutalist-button brutalist-button-primary"
                   onClick={() => handleJoin(false)}
-                  disabled={isConnecting}
+                  disabled={isConnecting || !isSocketConnected}
                 >
-                  {isConnecting ? (
+                  {!isSocketConnected ? (
+                    <span className="glitch text-sm md:text-lg" data-glitch="CONNECTING...">CONNECTING...</span>
+                  ) : isConnecting ? (
                     <span className="glitch text-sm md:text-lg" data-glitch="JOINING">JOINING</span>
                   ) : (
                     <>
@@ -364,9 +396,11 @@ export default function JoinGameForm() {
                   <button
                     className="brutalist-button brutalist-button-primary"
                     onClick={() => handleJoin(false)}
-                    disabled={isConnecting}
+                    disabled={isConnecting || !isSocketConnected}
                   >
-                    {isConnecting ? (
+                    {!isSocketConnected ? (
+                      <span className="glitch text-sm md:text-lg" data-glitch="CONNECTING...">CONNECTING...</span>
+                    ) : isConnecting ? (
                       <span className="glitch text-sm md:text-lg" data-glitch="PLAYING">PLAYING</span>
                     ) : (
                       <>
@@ -381,9 +415,11 @@ export default function JoinGameForm() {
                   <button
                     className="brutalist-button brutalist-button-secondary"
                     onClick={() => handleJoin(true)}
-                    disabled={isConnecting}
+                    disabled={isConnecting || !isSocketConnected}
                   >
-                    {isConnecting ? (
+                    {!isSocketConnected ? (
+                      <span className="glitch text-sm md:text-lg" data-glitch="CONNECTING...">CONNECTING...</span>
+                    ) : isConnecting ? (
                       <span className="glitch text-sm md:text-lg" data-glitch="CREATING">CREATING</span>
                     ) : (
                       <>
@@ -418,7 +454,7 @@ export default function JoinGameForm() {
                           <Button
                             size="lg"
                             onClick={handleJoinWithCode}
-                            disabled={isConnecting}
+                            disabled={isConnecting || !isSocketConnected}
                             className="bg-gradient-to-r from-purple-500 to-pink-500 hover:brightness-110 h-9 md:h-11 px-3 md:px-4"
                           >
                             <LogIn className="h-4 w-4 md:h-5 md:w-5" />
@@ -442,11 +478,15 @@ export default function JoinGameForm() {
           </div>
         </div>
 
-        {/* Footer info */}
-        <div className="mt-2 md:mt-4 text-center text-xs md:text-sm text-gray-600 dark:text-gray-400">
-          <p>Draw, Guess, Win! 🎨</p>
-        </div>
+        {/* How to Play Section */}
+        <HowToPlay />
+
+        {/* Footer */}
+        <Footer />
       </div>
+
+      {/* Scroll to Top Button - Shows on scroll */}
+      <ScrollToTop />
     </div>
   );
 }
