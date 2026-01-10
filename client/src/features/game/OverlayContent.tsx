@@ -54,9 +54,9 @@ export default function OverlayContent() {
           )}
           {roomState === RoomState.WINNER && <Winners />}
           {roomState === RoomState.GUESSED && (
-            <div className="bg-black/60 backdrop-blur-md rounded-xl px-6 py-4 border-2 border-white/20 shadow-2xl">
-              <span className="font-bold text-white text-lg md:text-2xl">
-                The word was <strong className="text-green-500">{word}</strong>
+            <div className="bg-gradient-to-br from-black/90 via-green-900/60 to-black/90 backdrop-blur-lg rounded-xl px-6 py-4 border-2 border-green-500/40 shadow-2xl">
+              <span className="font-bold text-white text-lg md:text-2xl drop-shadow-lg">
+                The word was <strong className="text-green-400 drop-shadow-lg">{word}</strong>
               </span>
             </div>
           )}

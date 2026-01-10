@@ -106,9 +106,9 @@ const Home: React.FC = () => {
 
   return (
     <ErrorBoundary>
-      <div className="h-full w-screen flex flex-col bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-blue-500/10 dark:from-purple-900/20 dark:via-pink-900/20 dark:to-blue-900/20 overflow-hidden">
+      <div className={`h-full w-screen flex flex-col bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-blue-500/10 dark:from-purple-900/20 dark:via-pink-900/20 dark:to-blue-900/20 ${room ? 'overflow-hidden' : 'overflow-y-auto overflow-x-hidden'}`}>
         {/* Main Content */}
-        <main className={"  h-full w-full flex flex-col"}>
+        <main className={`w-full flex flex-col ${room ? 'h-full' : 'min-h-full'}`}>
           <Header 
             type={headerType} 
             room={room}

@@ -11,6 +11,7 @@ export enum MessageType {
   WordWas = "wordWas",
   Error = "error",
   VoteKick = "voteKick",
+  Reaction = "reaction",
 }
 export interface IMessage {
   sender: string;
@@ -52,7 +53,7 @@ export const Message = ({ message }: { message: IMessage }) => {
     case MessageType.WordGuessed:
       bgClass = "bg-green-100 dark:bg-green-900/30";
       content = (
-        <span className="text-green-700 dark:text-green-300 font-bold px-2 py-0.5 rounded-full inline-block shadow-sm">
+        <span className="text-green-700 dark:text-green-300  px-2 py-0.5 rounded-full inline-block shadow-sm">
           <span className="font-bold">{message.sender}</span> has guessed the word!
         </span>
       );
@@ -85,6 +86,17 @@ export const Message = ({ message }: { message: IMessage }) => {
       textColor = "text-red-700 dark:text-red-400";
       content = <span className={textColor}>{message.message}</span>;
       break;
+    case MessageType.Reaction: {
+      const isLike = message.message.includes("👍");
+      textColor = isLike ? "text-green-700 dark:text-green-400" : "text-red-700 dark:text-red-400";
+      bgClass = isLike ? "bg-green-50 dark:bg-green-900/20" : "bg-red-50 dark:bg-red-900/20";
+      content = (
+        <span className={textColor}>
+          <span className="font-bold">{message.sender}</span> {message.message}
+        </span>
+      );
+      break;
+    }
     default:
       break;
   }
@@ -94,7 +106,7 @@ export const Message = ({ message }: { message: IMessage }) => {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className={`mb-1 p-1 sm:px-2 sm:py-1 rounded-md ${bgClass} transition-colors duration-200 text-xs sm:text-base`}
+      className={`mb-0.5 p-0.5 sm:px-2 sm:py-0.5 rounded-md ${bgClass} transition-colors duration-200 text-xs sm:text-sm`}
     >
       {content}
     </motion.div>
