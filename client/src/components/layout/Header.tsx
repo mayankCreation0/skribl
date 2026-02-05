@@ -6,15 +6,18 @@ import { Room, GameEvent, GameState, EndTurnData } from "../../types";
 import { socket } from "../../services/socket";
 import { useRoom } from "../../context/RoomContext";
 import { AnimatePresence, motion } from "framer-motion";
-import { Clock, Pause, Home, MessageCircle, Copy, Check, Music, Plus } from "lucide-react";
+import { Clock, Pause, Home, MessageCircle, Copy, Check, Music, Plus, Settings, Maximize, Minimize } from "lucide-react";
 import useIsMobile from "../../hooks/useIsMobile";
 import { cn } from "../../utils/utils";
 import { voiceService } from "../../services/voiceService";
 import Logo from "./Logo";
 import { getAvatarUrl } from "../../utils/avatarUtils";
 import MusicPlayerModal from "../common/MusicPlayerModal";
+import SettingsModal from "../common/SettingsModal";
 import socketService from "../../services/socket";
 import { useMusicStore } from "../../store/musicStore";
+import { useFullscreenStore } from "../../store/fullscreenStore";
+import { toggleFullscreen, isFullscreenSupported, addFullscreenChangeListener, isCurrentlyFullscreen } from "../../utils/fullscreenUtils";
 
 interface HeaderProps {
   type?: 'home' | 'lobby' | 'game';
@@ -62,6 +65,10 @@ export const Header: React.FC<HeaderProps> = ({
   const [hintLetters, setHintLetters] = useState<{ letter: string; index: number }[]>([]);
   const [showPauseModal, setShowPauseModal] = useState(false);
   const [showMusicPlayer, setShowMusicPlayer] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const { isFullscreen, setIsFullscreen } = useFullscreenStore();
+  const [localIsFullscreen, setLocalIsFullscreen] = useState(isCurrentlyFullscreen());
+  const [fullscreenSupported] = useState(isFullscreenSupported());
 
   // Get room context if available
   let settings, currentRound, me, phaseEndsAtMs;
@@ -297,6 +304,27 @@ export const Header: React.FC<HeaderProps> = ({
     setShowPauseModal(false);
   };
 
+  const handleToggleFullscreen = async () => {
+    if (!fullscreenSupported) return;
+    const success = await toggleFullscreen();
+    if (success) {
+      const newState = isCurrentlyFullscreen();
+      setLocalIsFullscreen(newState);
+      setIsFullscreen(newState);
+    }
+  };
+
+  // Listen for fullscreen changes
+  useEffect(() => {
+    if (!fullscreenSupported) return;
+    const cleanup = addFullscreenChangeListener((fsState) => {
+      setLocalIsFullscreen(fsState);
+      setIsFullscreen(fsState);
+    });
+    setLocalIsFullscreen(isCurrentlyFullscreen());
+    return cleanup;
+  }, [setIsFullscreen, fullscreenSupported]);
+
   // Render different header content based on type
   const renderHeaderContent = () => {
     // HOME PAGE HEADER
@@ -323,25 +351,53 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <Plus className="w-5 h-5" />
             </Link>
-            <button
-              onClick={() => setShowMusicPlayer(true)}
-              className="p-2 rounded-xl bg-white/40 dark:bg-black/30 border border-white/30 dark:border-white/10 hover:bg-white/60 dark:hover:bg-black/40 transition-colors"
-              title="Music Player"
-            >
-              {isMusicPlaying ? (
-                <div className="flex items-end gap-0.5 h-5">
-                  <span className="w-0.5 h-2 bg-purple-600 dark:bg-purple-400 animate-pulse" style={{ animationDelay: "0ms" }} />
-                  <span className="w-0.5 h-4 bg-purple-600 dark:bg-purple-400 animate-pulse" style={{ animationDelay: "120ms" }} />
-                  <span className="w-0.5 h-3 bg-purple-600 dark:bg-purple-400 animate-pulse" style={{ animationDelay: "240ms" }} />
-                  <span className="w-0.5 h-5 bg-purple-600 dark:bg-purple-400 animate-pulse" style={{ animationDelay: "360ms" }} />
+            
+            {/* Mobile: Settings button with all options */}
+            {isMobile ? (
+              <button
+                onClick={() => setShowSettings(true)}
+                className="p-2 rounded-xl bg-white/40 dark:bg-black/30 border border-white/30 dark:border-white/10 hover:bg-white/60 dark:hover:bg-black/40 transition-colors"
+                title="Settings"
+              >
+                <Settings className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+              </button>
+            ) : (
+              /* Desktop: Individual buttons */
+              <>
+                <button
+                  onClick={() => setShowMusicPlayer(true)}
+                  className="p-2 rounded-xl bg-white/40 dark:bg-black/30 border border-white/30 dark:border-white/10 hover:bg-white/60 dark:hover:bg-black/40 transition-colors"
+                  title="Music Player"
+                >
+                  {isMusicPlaying ? (
+                    <div className="flex items-end gap-0.5 h-5">
+                      <span className="w-0.5 h-2 bg-purple-600 dark:bg-purple-400 animate-pulse" style={{ animationDelay: "0ms" }} />
+                      <span className="w-0.5 h-4 bg-purple-600 dark:bg-purple-400 animate-pulse" style={{ animationDelay: "120ms" }} />
+                      <span className="w-0.5 h-3 bg-purple-600 dark:bg-purple-400 animate-pulse" style={{ animationDelay: "240ms" }} />
+                      <span className="w-0.5 h-5 bg-purple-600 dark:bg-purple-400 animate-pulse" style={{ animationDelay: "360ms" }} />
+                    </div>
+                  ) : (
+                    <Music className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                  )}
+                </button>
+                {fullscreenSupported && (
+                  <button
+                    onClick={handleToggleFullscreen}
+                    className="p-2 rounded-xl bg-white/40 dark:bg-black/30 border border-white/30 dark:border-white/10 hover:bg-white/60 dark:hover:bg-black/40 transition-colors"
+                    title={localIsFullscreen ? "Exit Fullscreen" : "Enter Fullscreen"}
+                  >
+                    {localIsFullscreen ? (
+                      <Minimize className="w-5 h-5 text-gray-700 dark:text-gray-300" />
+                    ) : (
+                      <Maximize className="w-5 h-5 text-gray-700 dark:text-gray-300" />
+                    )}
+                  </button>
+                )}
+                <div className="scale-75 md:scale-100 origin-center">
+                  <ThemeToggle />
                 </div>
-              ) : (
-                <Music className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-              )}
-            </button>
-            <div className="scale-75 md:scale-100 origin-center">
-              <ThemeToggle />
-            </div>
+              </>
+            )}
           </div>
         </>
       );
@@ -380,22 +436,6 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Right */}
           <div className="flex items-center justify-end gap-1.5" ref={chatRef}>
-            <button
-              onClick={() => setShowMusicPlayer(true)}
-              className="p-2 rounded-xl bg-white/40 dark:bg-black/30 border border-white/30 dark:border-white/10 hover:bg-white/60 dark:hover:bg-black/40 transition-colors"
-              title="Music Player"
-            >
-              {isMusicPlaying ? (
-                <div className="flex items-end gap-0.5 h-5">
-                  <span className="w-0.5 h-2 bg-purple-600 dark:bg-purple-400 animate-pulse" style={{ animationDelay: "0ms" }} />
-                  <span className="w-0.5 h-4 bg-purple-600 dark:bg-purple-400 animate-pulse" style={{ animationDelay: "120ms" }} />
-                  <span className="w-0.5 h-3 bg-purple-600 dark:bg-purple-400 animate-pulse" style={{ animationDelay: "240ms" }} />
-                  <span className="w-0.5 h-5 bg-purple-600 dark:bg-purple-400 animate-pulse" style={{ animationDelay: "360ms" }} />
-                </div>
-              ) : (
-                <Music className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-              )}
-            </button>
             <div className="relative">
               <button
                 onClick={() => setShowChat?.(!showChat)}
@@ -410,10 +450,53 @@ export const Header: React.FC<HeaderProps> = ({
                 )}
               </button>
             </div>
-            {/* Theme toggle pinned to far right */}
-            <div className="ml-1 scale-75 md:scale-100 origin-center">
-              <ThemeToggle />
-            </div>
+            
+            {/* Mobile: Settings button */}
+            {isMobile ? (
+              <button
+                onClick={() => setShowSettings(true)}
+                className="p-2 rounded-xl bg-white/40 dark:bg-black/30 border border-white/30 dark:border-white/10 hover:bg-white/60 dark:hover:bg-black/40 transition-colors"
+                title="Settings"
+              >
+                <Settings className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+              </button>
+            ) : (
+              /* Desktop: Individual buttons */
+              <>
+                <button
+                  onClick={() => setShowMusicPlayer(true)}
+                  className="p-2 rounded-xl bg-white/40 dark:bg-black/30 border border-white/30 dark:border-white/10 hover:bg-white/60 dark:hover:bg-black/40 transition-colors"
+                  title="Music Player"
+                >
+                  {isMusicPlaying ? (
+                    <div className="flex items-end gap-0.5 h-5">
+                      <span className="w-0.5 h-2 bg-purple-600 dark:bg-purple-400 animate-pulse" style={{ animationDelay: "0ms" }} />
+                      <span className="w-0.5 h-4 bg-purple-600 dark:bg-purple-400 animate-pulse" style={{ animationDelay: "120ms" }} />
+                      <span className="w-0.5 h-3 bg-purple-600 dark:bg-purple-400 animate-pulse" style={{ animationDelay: "240ms" }} />
+                      <span className="w-0.5 h-5 bg-purple-600 dark:bg-purple-400 animate-pulse" style={{ animationDelay: "360ms" }} />
+                    </div>
+                  ) : (
+                    <Music className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                  )}
+                </button>
+                {fullscreenSupported && (
+                  <button
+                    onClick={handleToggleFullscreen}
+                    className="p-2 rounded-xl bg-white/40 dark:bg-black/30 border border-white/30 dark:border-white/10 hover:bg-white/60 dark:hover:bg-black/40 transition-colors"
+                    title={localIsFullscreen ? "Exit Fullscreen" : "Enter Fullscreen"}
+                  >
+                    {localIsFullscreen ? (
+                      <Minimize className="w-5 h-5 text-gray-700 dark:text-gray-300" />
+                    ) : (
+                      <Maximize className="w-5 h-5 text-gray-700 dark:text-gray-300" />
+                    )}
+                  </button>
+                )}
+                <div className="ml-1 scale-75 md:scale-100 origin-center">
+                  <ThemeToggle />
+                </div>
+              </>
+            )}
           </div>
         </div>
       );
@@ -471,13 +554,6 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
           <div className="flex items-center gap-2">
             <button
-              onClick={() => setShowMusicPlayer(true)}
-              className="p-2 hover:bg-white/20 dark:hover:bg-black/20 rounded-lg transition-colors group"
-              title="Music Player"
-            >
-              <Music className="w-5 h-5 text-purple-600 dark:text-purple-400 group-hover:scale-110 transition-transform" />
-            </button>
-            <button
               onClick={showPauseModal ? handleResume : handlePauseClick}
               className="px-3 py-2 rounded-xl bg-white/40 dark:bg-black/30 border border-white/30 dark:border-white/10 hover:bg-white/60 dark:hover:bg-black/40 transition-colors font-semibold text-sm flex items-center gap-2"
               title={showPauseModal ? "Resume" : "Menu"}
@@ -485,6 +561,26 @@ export const Header: React.FC<HeaderProps> = ({
               <Pause className="h-4 w-4" />
               {showPauseModal ? "Resume" : "Menu"}
             </button>
+            <button
+              onClick={() => setShowMusicPlayer(true)}
+              className="p-2 hover:bg-white/20 dark:hover:bg-black/20 rounded-lg transition-colors group"
+              title="Music Player"
+            >
+              <Music className="w-5 h-5 text-purple-600 dark:text-purple-400 group-hover:scale-110 transition-transform" />
+            </button>
+            {fullscreenSupported && (
+              <button
+                onClick={handleToggleFullscreen}
+                className="p-2 rounded-xl bg-white/40 dark:bg-black/30 border border-white/30 dark:border-white/10 hover:bg-white/60 dark:hover:bg-black/40 transition-colors"
+                title={localIsFullscreen ? "Exit Fullscreen" : "Enter Fullscreen"}
+              >
+                {localIsFullscreen ? (
+                  <Minimize className="w-5 h-5 text-gray-700 dark:text-gray-300" />
+                ) : (
+                  <Maximize className="w-5 h-5 text-gray-700 dark:text-gray-300" />
+                )}
+              </button>
+            )}
             <ConnectionStatus />
             <div className="scale-75 md:scale-100 origin-center">
               <ThemeToggle />
@@ -638,6 +734,13 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Music Player Modal */}
       <MusicPlayerModal isOpen={showMusicPlayer} onClose={() => setShowMusicPlayer(false)} />
+
+      {/* Settings Modal */}
+      <SettingsModal 
+        isOpen={showSettings} 
+        onClose={() => setShowSettings(false)}
+        onOpenMusicPlayer={() => setShowMusicPlayer(true)}
+      />
     </>
   );
 };
