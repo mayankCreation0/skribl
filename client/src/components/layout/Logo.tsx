@@ -1,6 +1,17 @@
+import { useNavigate } from 'react-router-dom';
+
 export default function Logo() {
+  const navigate = useNavigate();
+
+  const handleClick = () => {
+    navigate('/');
+  };
+
   return (
-    <div className="flex items-center gap-2 select-none">
+    <div 
+      onClick={handleClick}
+      className="flex items-center gap-2 select-none cursor-pointer hover:opacity-80 transition-opacity"
+    >
       <img
         src="/logo.png"
         alt="Skribl"
