@@ -1,6 +1,9 @@
 import * as React from "react";
 
-const MOBILE_BREAKPOINT = 768;
+// Changed to 1024px so tablets also get mobile UI
+// Mobile & Tablet (< 1024px) = Mobile UI
+// Desktop (>= 1024px) = Desktop UI
+const MOBILE_BREAKPOINT = 1024;
 
 export default function useIsMobile() {
   const [isMobile, setIsMobile] = React.useState<boolean | undefined>(
