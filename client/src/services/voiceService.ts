@@ -16,30 +16,26 @@ import { ENV } from '../config/env'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type PeerInstance = any
 
-// Track signal processing to prevent duplicates
-interface ProcessedSignal {
-  type: string
-  timestamp: number
-}
-
 // Track peer connection state
 interface PeerConnectionState {
   peer: PeerInstance
   isInitiator: boolean
   isConnected: boolean
   lastSignalTime: number
-  processedSignals: Map<string, ProcessedSignal>
 }
 
 /**
  * VoiceService - Manages WebRTC peer-to-peer voice connections
- * NEW ARCHITECTURE:
+ * ARCHITECTURE:
  * - Auto-joins voice chat with silent track (listen-only mode)
  * - Optionally enable microphone to speak (replaces silent track)
  * - Users can always hear others, mic is optional
  * 
- * FIXES:
- * - Signal deduplication to prevent duplicate answer/offer processing
+ * RELIABILITY FIXES (Option B):
+ * ✅ Trickle ICE enabled for faster connections
+ * ✅ Server-determined initiator to prevent race conditions
+ * ✅ Signal deduplication removed (was blocking legitimate retransmissions)
+ * ✅ Track replacement with fallback to renegotiation
  * - Proper peer state management
  * - Better reconnection logic with cleanup
  */
@@ -124,6 +120,16 @@ class VoiceService {
       this.handleSignal(data)
     })
 
+    // ✅ FIX: Server-determined initiator - listen for addPeer event
+    this.socket.on(GameEvent.VOICE_ADD_PEER, (data: { peerId: string; shouldCreateOffer: boolean }) => {
+      console.log('📞 Server instructed to connect with peer:', data.peerId, 'as initiator:', data.shouldCreateOffer)
+      if (this.localStream) {
+        this.createPeerConnection(data.peerId, data.shouldCreateOffer)
+      } else {
+        console.warn('⚠️ Cannot create peer - no local stream yet')
+      }
+    })
+
     // Handle when another user joins voice chat
     this.socket.on(GameEvent.VOICE_USER_JOINED, (data: { playerId: string; existingUsers?: VoiceUser[] }) => {
       console.log('🎤 User joined voice:', data.playerId, 'Existing users:', data.existingUsers)
@@ -136,12 +142,8 @@ class VoiceService {
           this.onUserJoined?.(user.playerId, user.micEnabled)
         })
         
-        // Connect to all existing users (we have silent stream, can connect immediately)
-        // We ALWAYS initiate when joining (we're the newcomer)
-        data.existingUsers.forEach(user => {
-          console.log('🔗 Creating connection to existing user as initiator:', user.playerId)
-          this.createPeerConnection(user.playerId, true) // We initiate
-        })
+        // ✅ FIX: Don't create connections here - server will send VOICE_ADD_PEER events
+        console.log('⏳ Waiting for server to send VOICE_ADD_PEER events...')
       } else if (data.playerId !== this.socket?.id) {
         // Another user joined voice
         const voiceUser: VoiceUser = {
@@ -151,20 +153,8 @@ class VoiceService {
         }
         this.voiceUsers.set(data.playerId, voiceUser)
         
-        // CRITICAL: Use socket ID comparison to avoid both peers initiating
-        // Only initiate if WE are in voice chat AND our socket ID is greater (deterministic)
-        // The other peer (with lower ID) will wait for our offer
-        const shouldInitiate = this.isInVoiceChat && 
-                               this.localStream && 
-                               (this.socket?.id || '') > data.playerId
-        
-        if (shouldInitiate) {
-          console.log('🔗 Creating connection as initiator (our ID > theirs):', data.playerId)
-          this.createPeerConnection(data.playerId, true) // We initiate
-        } else if (this.isInVoiceChat) {
-          console.log('⏳ Waiting for peer to initiate (their ID > ours):', data.playerId)
-          // Don't create peer yet - wait for their offer
-        }
+        // ✅ FIX: Don't create connections here - server will send VOICE_ADD_PEER events
+        console.log('⏳ Waiting for server to send VOICE_ADD_PEER event for:', data.playerId)
         
         this.onUserJoined?.(data.playerId, false) // They start muted
       }
@@ -310,7 +300,17 @@ class VoiceService {
                 console.log('✅ Replaced track for peer:', peerId)
                 resolve()
               }).catch((error: Error) => {
-                console.error('❌ Failed to replace track for peer:', peerId, error)
+                console.error('⚠️ replaceTrack failed for peer:', peerId, error)
+                // ✅ FIX: Fallback to renegotiation if replaceTrack fails
+                try {
+                  console.log('🔄 Attempting renegotiation fallback for:', peerId)
+                  const pc = peerState.peer._pc as RTCPeerConnection
+                  pc.removeTrack(audioSender)
+                  pc.addTrack(newAudioTrack, this.localStream!)
+                  console.log('✅ Fallback renegotiation initiated for:', peerId)
+                } catch (fallbackError) {
+                  console.error('❌ Fallback renegotiation also failed for:', peerId, fallbackError)
+                }
                 resolve() // Resolve anyway to not block other replacements
               })
             } else {
@@ -391,7 +391,17 @@ class VoiceService {
                 console.log('✅ Replaced with silent track for peer:', peerId)
                 resolve()
               }).catch((error: Error) => {
-                console.error('❌ Failed to replace track for peer:', peerId, error)
+                console.error('⚠️ replaceTrack failed for peer:', peerId, error)
+                // ✅ FIX: Fallback to renegotiation if replaceTrack fails
+                try {
+                  console.log('🔄 Attempting renegotiation fallback for:', peerId)
+                  const pc = peerState.peer._pc as RTCPeerConnection
+                  pc.removeTrack(audioSender)
+                  pc.addTrack(silentTrack, this.localStream!)
+                  console.log('✅ Fallback renegotiation initiated for:', peerId)
+                } catch (fallbackError) {
+                  console.error('❌ Fallback renegotiation also failed for:', peerId, fallbackError)
+                }
                 resolve()
               })
             } else {
@@ -525,7 +535,7 @@ class VoiceService {
       const peer = new Peer({
         initiator,
         stream: this.localStream,
-        trickle: false, // Waits for ALL ICE candidates before signaling - more reliable
+        trickle: true, // ✅ FIX: Enable trickle ICE for faster connections
         config: {
           iceServers: [
             // STUN server for NAT traversal
@@ -583,8 +593,7 @@ class VoiceService {
         peer,
         isInitiator: initiator,
         isConnected: false,
-        lastSignalTime: Date.now(),
-        processedSignals: new Map()
+        lastSignalTime: Date.now()
       }
 
       // Handle signaling data (offer/answer/ICE candidates)
@@ -727,35 +736,10 @@ class VoiceService {
       }
     }
 
-    // Process the signal with deduplication
+    // Process the signal (deduplication removed for better reliability)
     if (peerState) {
       try {
-        // Check for duplicate signals
-        if (signal.type) {
-          const signalKey = `${signal.type}-${signal.sdp?.substring(0, 50) || ''}`
-          const lastProcessed = peerState.processedSignals.get(signalKey)
-          
-          // If we processed this exact signal recently (within 1 second), skip it
-          if (lastProcessed && Date.now() - lastProcessed.timestamp < 1000) {
-            console.log('⏭️ Skipping duplicate signal:', signalType, 'from', from)
-            return
-          }
-          
-          // Mark this signal as processed
-          peerState.processedSignals.set(signalKey, {
-            type: signalType,
-            timestamp: Date.now()
-          })
-          
-          // Clean up old processed signals (older than 5 seconds)
-          const fiveSecondsAgo = Date.now() - 5000
-          for (const [key, value] of peerState.processedSignals.entries()) {
-            if (value.timestamp < fiveSecondsAgo) {
-              peerState.processedSignals.delete(key)
-            }
-          }
-        }
-        
+        // ✅ FIX: Removed signal deduplication - may have been blocking legitimate retransmissions
         // Update last signal time
         peerState.lastSignalTime = Date.now()
         
@@ -959,6 +943,7 @@ class VoiceService {
     // Remove socket listeners
     if (this.socket) {
       this.socket.off(GameEvent.VOICE_SIGNAL)
+      this.socket.off(GameEvent.VOICE_ADD_PEER)
       this.socket.off(GameEvent.VOICE_USER_JOINED)
       this.socket.off(GameEvent.VOICE_USER_LEFT)
       this.socket.off(GameEvent.VOICE_USER_MUTED)

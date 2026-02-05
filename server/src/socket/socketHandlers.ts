@@ -990,6 +990,35 @@ export function setupSocket(io: Server) {
         socket.to(roomId).emit(GameEvent.VOICE_USER_JOINED, {
           playerId: socket.id
         });
+
+        // ✅ FIX: Server-determined initiator - send VOICE_ADD_PEER events
+        // Tell each existing user to create a connection with the new user
+        currentVoiceUsers.forEach(existingUser => {
+          io.to(existingUser.playerId).emit(GameEvent.VOICE_ADD_PEER, {
+            peerId: socket.id,
+            shouldCreateOffer: true // Existing users should initiate
+          });
+          
+          logger.info("Instructing existing user to connect", {
+            existingUser: existingUser.playerId,
+            newUser: socket.id,
+            shouldCreateOffer: true
+          });
+        });
+
+        // Tell the new user to create connections with existing users (as receiver)
+        currentVoiceUsers.forEach(existingUser => {
+          socket.emit(GameEvent.VOICE_ADD_PEER, {
+            peerId: existingUser.playerId,
+            shouldCreateOffer: false // New user should wait for offers
+          });
+          
+          logger.info("Instructing new user to prepare for connection", {
+            newUser: socket.id,
+            existingUser: existingUser.playerId,
+            shouldCreateOffer: false
+          });
+        });
       } catch (error) {
         logger.error("Error in VOICE_USER_JOINED", { socketId: socket.id, error });
       }
