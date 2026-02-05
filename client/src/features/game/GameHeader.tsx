@@ -3,15 +3,18 @@ import { EndTurnData, GameEvent, GameState, Room } from "../../types";
 import { socket } from "../../services/socket";
 import { useRoom } from "../../context/RoomContext";
 import { AnimatePresence, motion } from "framer-motion";
-import { Clock, Pause, Home, Settings, Music } from "lucide-react";
+import { Clock, Pause, Home, Settings, Music, Maximize, Minimize } from "lucide-react";
 import useIsMobile from "../../hooks/useIsMobile";
 import { useNavigate } from "react-router-dom";
 import { cn } from "../../utils/utils";
 import { voiceService } from "../../services/voiceService";
 import { ThemeToggle } from "../../components/common/ThemeToggle";
 import MusicPlayerModal from "../../components/common/MusicPlayerModal";
+import SettingsModal from "../../components/common/SettingsModal";
 import socketService from "../../services/socket";
 import { useMusicStore } from "../../store/musicStore";
+import { useFullscreenStore } from "../../store/fullscreenStore";
+import { toggleFullscreen, isFullscreenSupported, addFullscreenChangeListener, isCurrentlyFullscreen } from "../../utils/fullscreenUtils";
 
 const GameHeader = () => {
   const [word, setWord] = useState<string | number[]>("");
@@ -27,6 +30,9 @@ const GameHeader = () => {
   useMusicStore((s) => s.isPlaying);
   const isMobile = useIsMobile();
   const navigate = useNavigate();
+  const { isFullscreen, setIsFullscreen } = useFullscreenStore();
+  const [localIsFullscreen, setLocalIsFullscreen] = useState(isCurrentlyFullscreen());
+  const [fullscreenSupported] = useState(isFullscreenSupported());
 
   // Calculate total score
   const totalScore = me?.score || 0;
@@ -224,10 +230,6 @@ const GameHeader = () => {
     setShowPauseModal(true);
   };
 
-  const handleSettingsClick = () => {
-    setShowSettingsModal(true);
-  };
-
   const handleReturnHome = () => {
     console.log("🚪 User clicking Go Home button in game");
     
@@ -253,6 +255,27 @@ const GameHeader = () => {
     setShowPauseModal(false);
     setShowSettingsModal(false);
   };
+
+  const handleToggleFullscreen = async () => {
+    if (!fullscreenSupported) return;
+    const success = await toggleFullscreen();
+    if (success) {
+      const newState = isCurrentlyFullscreen();
+      setLocalIsFullscreen(newState);
+      setIsFullscreen(newState);
+    }
+  };
+
+  // Listen for fullscreen changes
+  useEffect(() => {
+    if (!fullscreenSupported) return;
+    const cleanup = addFullscreenChangeListener((fsState) => {
+      setLocalIsFullscreen(fsState);
+      setIsFullscreen(fsState);
+    });
+    setLocalIsFullscreen(isCurrentlyFullscreen());
+    return cleanup;
+  }, [setIsFullscreen, fullscreenSupported]);
 
   if (isMobile) {
     return (
@@ -288,10 +311,10 @@ const GameHeader = () => {
             </div>
           </div>
 
-          {/* Right: Settings only (Settings modal includes Music + Theme) */}
+          {/* Right: Settings only (Settings modal includes Music + Theme + Fullscreen) */}
           <div className="flex items-center gap-1.5">
             <button 
-              onClick={handleSettingsClick}
+              onClick={() => setShowSettingsModal(true)}
               className="h-9 w-9 flex items-center justify-center rounded-xl bg-white/40 dark:bg-black/30 border border-white/30 dark:border-white/10 hover:bg-white/60 dark:hover:bg-black/40 transition-colors"
             >
               <Settings className="h-5 w-5 text-foreground" />
@@ -300,53 +323,42 @@ const GameHeader = () => {
         </div>
 
         {/* Settings Modal - Mobile */}
-        {showSettingsModal && (
+        <SettingsModal
+          isOpen={showSettingsModal}
+          onClose={() => setShowSettingsModal(false)}
+          onOpenMusicPlayer={() => {
+            setShowSettingsModal(false);
+            setShowMusicPlayer(true);
+          }}
+        />
+
+        {/* Pause Modal - Mobile (for returning home) */}
+        {showPauseModal && (
           <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
             <motion.div
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               className="bg-white dark:bg-gray-900 rounded-2xl p-6 max-w-sm w-full shadow-2xl border border-border"
             >
-              <h2 className="text-xl font-bold mb-6 text-center">Game Settings</h2>
-              
-              {/* Music Player */}
-              <button
-                onClick={() => {
-                  setShowSettingsModal(false);
-                  setShowMusicPlayer(true);
-                }}
-                className="flex items-center justify-between mb-3 p-3 rounded-xl bg-gradient-to-r from-purple-100 to-pink-100 dark:from-purple-900/30 dark:to-pink-900/30 hover:from-purple-200 hover:to-pink-200 dark:hover:from-purple-900/40 dark:hover:to-pink-900/40 transition-colors border border-purple-200 dark:border-purple-700"
-              >
-                <span className="text-sm font-semibold text-purple-700 dark:text-purple-300">Music Player</span>
-                <Music className="h-5 w-5 text-purple-600 dark:text-purple-400" />
-              </button>
-
-              {/* Theme Toggle */}
-              <div className="flex items-center justify-between mb-4 p-3 rounded-xl bg-gray-100 dark:bg-gray-800">
-                <span className="text-sm font-semibold">Theme</span>
-                <ThemeToggle />
-              </div>
-
-              {/* Buttons */}
-              <div className="flex flex-col gap-3 mt-6">
+              <h2 className="text-xl font-bold mb-4 text-center">Return to Home?</h2>
+              <p className="text-sm text-muted-foreground text-center mb-6">
+                Are you sure you want to leave the game? Your progress will be lost.
+              </p>
+              <div className="flex gap-3">
                 <button
                   onClick={handleResume}
-                  className="w-full px-4 py-3 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 font-semibold transition-colors"
+                  className="flex-1 px-4 py-3 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 font-semibold transition-colors"
                 >
-                  Resume Game
+                  Resume
                 </button>
                 <button
                   onClick={handleReturnHome}
-                  className="w-full px-4 py-3 rounded-xl bg-red-500 hover:bg-red-600 text-white font-semibold transition-colors flex items-center justify-center gap-2"
+                  className="flex-1 px-4 py-3 rounded-xl bg-red-500 hover:bg-red-600 text-white font-semibold transition-colors flex items-center justify-center gap-2"
                 >
                   <Home className="h-4 w-4" />
-                  Return to Home
+                  Go Home
                 </button>
               </div>
-
-              <p className="text-xs text-muted-foreground text-center mt-4">
-                Leaving the game will result in losing your progress
-              </p>
             </motion.div>
           </div>
         )}
@@ -403,8 +415,29 @@ const GameHeader = () => {
             </div>
           </div>
           <button 
+            onClick={() => setShowMusicPlayer(true)}
+            className="h-10 w-10 flex items-center justify-center rounded-xl bg-white/50 dark:bg-black/50 hover:bg-white dark:hover:bg-black border border-white/20 transition-colors"
+            title="Music Player"
+          >
+            <Music className="h-5 w-5 text-purple-600 dark:text-purple-400" />
+          </button>
+          {fullscreenSupported && (
+            <button 
+              onClick={handleToggleFullscreen}
+              className="h-10 w-10 flex items-center justify-center rounded-xl bg-white/50 dark:bg-black/50 hover:bg-white dark:hover:bg-black border border-white/20 transition-colors"
+              title={localIsFullscreen ? "Exit Fullscreen" : "Enter Fullscreen"}
+            >
+              {localIsFullscreen ? (
+                <Minimize className="h-5 w-5 text-gray-900 dark:text-white" />
+              ) : (
+                <Maximize className="h-5 w-5 text-gray-900 dark:text-white" />
+              )}
+            </button>
+          )}
+          <button 
             onClick={handlePauseClick}
             className="h-10 w-10 flex items-center justify-center rounded-xl bg-white/50 dark:bg-black/50 hover:bg-white dark:hover:bg-black border border-white/20 transition-colors"
+            title="Menu"
           >
             <Pause className="h-5 w-5 text-gray-900 dark:text-white" />
           </button>

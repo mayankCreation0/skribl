@@ -711,13 +711,13 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
       {/* Fixed Toolbar at Bottom of Canvas */}
       {isDrawing && (
         <div className="w-full bg-white dark:bg-gray-900 border-t-2 border-gray-200 dark:border-gray-700">
-          <div className="max-w-6xl mx-auto px-2 py-1 sm:px-4 sm:py-4">
+          <div className="max-w-6xl mx-auto px-2 py-1 ">
             
             {/* Main Controls - Responsive Layout */}
-            <div className="flex flex-col gap-1 sm:gap-4">
+            <div className="flex flex-col gap-1 sm:gap-2">
               
               {/* Tools & Actions Row */}
-              <div className="flex items-center justify-between gap-1.5 sm:gap-3">
+              <div className="flex items-center justify-between gap-1.5 sm:gap-2">
                 
                 {/* Drawing Tools */}
                 <div className="flex items-center bg-gray-100 dark:bg-gray-800 p-0.5 sm:p-1.5 rounded-lg sm:rounded-xl gap-1">
@@ -850,27 +850,29 @@ export default function DrawingCanvas({ roomId, isDrawing, className }: DrawingC
                 <span className="text-xs font-mono font-semibold min-w-[28px] sm:min-w-[32px] text-gray-900 dark:text-white">{currentWidth}px</span>
               </div>
 
-              {/* Colors Grid - Desktop Only */}
-              <div className="hidden sm:grid grid-cols-12 gap-1.5 sm:gap-2">
-                {COLORS.map((c) => (
-                  <button
-                    key={c}
-                    onClick={() => setCurrentColor(c)}
-                    className={cn(
-                      "aspect-square rounded-full border-2 transition-all hover:scale-110",
-                      currentColor === c 
-                        ? "ring-2 ring-blue-500 ring-offset-2 ring-offset-white dark:ring-offset-gray-900 scale-110 border-white dark:border-gray-900 shadow-lg" 
-                        : "border-gray-300 dark:border-gray-600"
-                    )}
-                    style={{ backgroundColor: c }}
-                    title={c}
-                  >
-                    {currentColor === c && (
-                      <Check className={cn("h-3 w-3 sm:h-4 sm:w-4 mx-auto", c === '#FFFFFF' || c === '#EAB308' ? "text-gray-800" : "text-white")} />
-                    )}
-                  </button>
-                ))}
-              </div>
+              {/* Colors Grid - Desktop Only (> 1024px) */}
+              {!isMobile && (
+                <div className="grid grid-cols-12 gap-1.5 sm:gap-1">
+                  {COLORS.map((c) => (
+                    <button
+                      key={c}
+                      onClick={() => setCurrentColor(c)}
+                      className={cn(
+                        "aspect-square rounded-full border-2 transition-all hover:scale-110",
+                        currentColor === c 
+                          ? "ring-2 ring-blue-500 ring-offset-2 ring-offset-white dark:ring-offset-gray-900 scale-110 border-white dark:border-gray-900 shadow-lg" 
+                          : "border-gray-300 dark:border-gray-600"
+                      )}
+                      style={{ backgroundColor: c }}
+                      title={c}
+                    >
+                      {currentColor === c && (
+                        <Check className={cn("h-3 w-3 sm:h-4 sm:w-4 mx-auto", c === '#FFFFFF' || c === '#EAB308' ? "text-gray-800" : "text-white")} />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
