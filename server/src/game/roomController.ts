@@ -176,6 +176,16 @@ export async function endRound(
     return;
   }
 
+  // CRITICAL FIX: Validate currentPlayer index before using it
+  if (room.gameState.currentPlayer >= room.players.length && room.players.length > 0) {
+    logger.warn("currentPlayer index out of bounds in endRound, resetting to 0", {
+      roomId,
+      currentPlayer: room.gameState.currentPlayer,
+      playersLength: room.players.length
+    });
+    room.gameState.currentPlayer = 0;
+  }
+
   // Store the current drawer index BEFORE incrementing
   const previousDrawerIndex = room.gameState.currentPlayer;
 
@@ -183,9 +193,23 @@ export async function endRound(
 
   // Check if playerCounter needs to be incremented
   if (room.gameState.currentPlayer >= room.players.length) {
-    // Round end
+    // Round end - wrap to next round
     room.gameState.currentRound += 1;
     room.gameState.currentPlayer = 0;
+    
+    logger.info("Round completed, advancing to next round", {
+      roomId,
+      newRound: room.gameState.currentRound,
+      totalRounds: room.settings.rounds,
+      playersCount: room.players.length
+    });
+  } else {
+    logger.info("Turn completed, advancing to next player", {
+      roomId,
+      newCurrentPlayer: room.gameState.currentPlayer,
+      newCurrentPlayerName: room.players[room.gameState.currentPlayer]?.name,
+      currentRound: room.gameState.currentRound
+    });
   }
   await setRedisRoom(roomId, room);
 
@@ -263,7 +287,24 @@ export async function guessWord(
   const player = room.players.find((e) => e.playerId === socket.id);
   if (!player) return;
 
+  // CRITICAL FIX: Validate currentPlayer index
+  if (room.gameState.currentPlayer >= room.players.length) {
+    logger.error("currentPlayer index out of bounds in guessWord", {
+      roomId,
+      currentPlayer: room.gameState.currentPlayer,
+      playersLength: room.players.length
+    });
+    return;
+  }
+
   const currentPlayer = room.players[room.gameState.currentPlayer];
+  if (!currentPlayer) {
+    logger.error("Current player not found in guessWord", {
+      roomId,
+      currentPlayer: room.gameState.currentPlayer
+    });
+    return;
+  }
   
   // Normalize guess for comparison
   const normalizedGuess = guess.toLowerCase().trim();
@@ -307,6 +348,23 @@ export async function nextRound(roomId: string, io: Server) {
   // Continue the game even with 1 player - no player count validation!
   // The game will continue regardless of how many players remain
 
+  // CRITICAL FIX: Validate and fix currentPlayer index if it's out of bounds
+  // This can happen if players leave during the game
+  if (room.gameState.currentPlayer >= room.players.length) {
+    logger.warn("currentPlayer index out of bounds, resetting to 0", {
+      roomId,
+      currentPlayer: room.gameState.currentPlayer,
+      playersLength: room.players.length
+    });
+    room.gameState.currentPlayer = 0;
+  }
+  
+  // If no players remain, end the game
+  if (room.players.length === 0) {
+    logger.warn("No players remaining in nextRound", { roomId });
+    return;
+  }
+
   // Transition into CHOOSING_WORD phase (CRITICAL for mid-join/reconnect correctness).
   // Without persisting this, a rejoining client can get stuck seeing the intermission (GUESSED)
   // overlay even though the server is already sending CHOOSE_WORD/CHOOSING_WORD events.
@@ -317,7 +375,14 @@ export async function nextRound(roomId: string, io: Server) {
 
   // Set the current player
   const currentPlayer = room.players[room.gameState.currentPlayer];
-  if (!currentPlayer) return;
+  if (!currentPlayer) {
+    logger.error("Current player not found after validation", {
+      roomId,
+      currentPlayer: room.gameState.currentPlayer,
+      playersLength: room.players.length
+    });
+    return;
+  }
 
   logger.info("Starting next round", {
     roomId,
@@ -406,6 +471,16 @@ export async function wordSelected(roomId: string, word: string, io: Server) {
   if (!room) return;
   clearTimers(room.roomId);
 
+  // CRITICAL FIX: Validate currentPlayer index
+  if (room.gameState.currentPlayer >= room.players.length) {
+    logger.error("currentPlayer index out of bounds in wordSelected", {
+      roomId,
+      currentPlayer: room.gameState.currentPlayer,
+      playersLength: room.players.length
+    });
+    return;
+  }
+
   // CRITICAL FIX: Normalize word to lowercase for consistent comparison
   room.gameState.word = word.toLowerCase().trim();
   room.gameState.roomState = RoomState.DRAWING;
@@ -417,7 +492,13 @@ export async function wordSelected(roomId: string, word: string, io: Server) {
   await setRedisRoom(room.roomId, room);
 
   const player = room.players[room.gameState.currentPlayer];
-  if (!player) return;
+  if (!player) {
+    logger.error("Current player not found in wordSelected", {
+      roomId,
+      currentPlayer: room.gameState.currentPlayer
+    });
+    return;
+  }
 
   // Track metrics
   GameMetrics.trackWordSelected(word.length);
@@ -513,6 +594,17 @@ function calculateGuesserPoints(guessTimeInSeconds: number): number {
 export async function givePoints(roomId: string, drawerIndex: number) {
   const room = await getRedisRoom(roomId);
   if (!room) return;
+  
+  // CRITICAL FIX: Validate drawerIndex
+  if (drawerIndex < 0 || drawerIndex >= room.players.length) {
+    logger.warn("Invalid drawerIndex in givePoints, skipping point allocation", {
+      roomId,
+      drawerIndex,
+      playersLength: room.players.length
+    });
+    await setRedisRoom(room.roomId, room);
+    return;
+  }
   
   const roundStartTime = new Date(room.gameState.timerStartedAt);
   const playersWhoGuessed = room.players.filter((player) => player.guessed);
@@ -644,6 +736,16 @@ export async function handleDrawAction(
   const room = await getRoomFromSocket(socket);
   if (!room || room.gameState.currentRound === 0) return;
 
+  // CRITICAL FIX: Validate currentPlayer index
+  if (room.gameState.currentPlayer >= room.players.length) {
+    logger.error("currentPlayer index out of bounds in handleDrawAction", {
+      roomId: room.roomId,
+      currentPlayer: room.gameState.currentPlayer,
+      playersLength: room.players.length
+    });
+    return;
+  }
+
   const currentPlayer = room.players[room.gameState.currentPlayer];
   if (!currentPlayer || currentPlayer.playerId !== socket.id) return;
 
@@ -699,7 +801,32 @@ export const handlePlayerLeft = async (socket: Socket, io: Server) => {
   
   const wasHost = room.creator === player.playerId;
   
+  // CRITICAL FIX: Find the leaving player's index BEFORE removing them
+  const leavingPlayerIndex = room.players.findIndex((e) => e.playerId === socket.id);
+  
   room.players = room.players.filter((e) => e.playerId != socket.id);
+  
+  // CRITICAL FIX: Adjust currentPlayer index if a player before them left
+  // This prevents the round rotation from skipping players or pointing to the wrong player
+  if (leavingPlayerIndex !== -1 && leavingPlayerIndex < room.gameState.currentPlayer) {
+    room.gameState.currentPlayer -= 1;
+    logger.info("Adjusted currentPlayer index after player left", {
+      roomId: room.roomId,
+      leavingPlayerIndex,
+      newCurrentPlayer: room.gameState.currentPlayer,
+      remainingPlayers: room.players.length
+    });
+  }
+  
+  // CRITICAL FIX: If currentPlayer index is now out of bounds, wrap it to 0
+  // This can happen if the last player in the array left and they were after the current player
+  if (room.gameState.currentPlayer >= room.players.length && room.players.length > 0) {
+    room.gameState.currentPlayer = 0;
+    logger.info("Wrapped currentPlayer to 0 after player left", {
+      roomId: room.roomId,
+      remainingPlayers: room.players.length
+    });
+  }
   
   // Track metrics
   GameMetrics.trackPlayerLeft();
@@ -798,6 +925,25 @@ export async function sendHint(io: Server, roomId: string) {
   // Cannot make the whole word appear randomly
   if (room.gameState.hintLetters.length - 1 >= word.length) return;
 
+  // CRITICAL FIX: Validate currentPlayer index
+  if (room.gameState.currentPlayer >= room.players.length) {
+    logger.error("currentPlayer index out of bounds in sendHint", {
+      roomId,
+      currentPlayer: room.gameState.currentPlayer,
+      playersLength: room.players.length
+    });
+    return;
+  }
+
+  const currentPlayer = room.players[room.gameState.currentPlayer];
+  if (!currentPlayer) {
+    logger.error("Current player not found in sendHint", {
+      roomId,
+      currentPlayer: room.gameState.currentPlayer
+    });
+    return;
+  }
+
   const revealedIndices = new Set<number>();
 
   // Reveal some characters based on word length
@@ -818,7 +964,7 @@ export async function sendHint(io: Server, roomId: string) {
 
   // Emit hint to the room
   io.to(roomId)
-    .except(room.players[room.gameState.currentPlayer].playerId)
+    .except(currentPlayer.playerId)
     .emit(GameEvent.GUESS_HINT, hint);
 
   if (room.gameState.hintLetters.length !== room.settings.hints) {
@@ -1132,30 +1278,39 @@ export async function handleInBetweenJoin(
     refreshedRoom.gameState.roomState === RoomState.CHOOSING_WORD &&
     refreshedRoom.gameState.word === ""
   ) {
-    const current = refreshedRoom.players[refreshedRoom.gameState.currentPlayer];
-    const isChooser = current?.playerId === socket.id;
-    const choices = Array.isArray(refreshedRoom.gameState.wordChoices)
-      ? refreshedRoom.gameState.wordChoices
-      : [];
+    // CRITICAL FIX: Validate currentPlayer index before accessing
+    if (refreshedRoom.gameState.currentPlayer >= refreshedRoom.players.length) {
+      logger.error("currentPlayer index out of bounds in handleInBetweenJoin", {
+        roomId: refreshedRoom.roomId,
+        currentPlayer: refreshedRoom.gameState.currentPlayer,
+        playersLength: refreshedRoom.players.length
+      });
+    } else {
+      const current = refreshedRoom.players[refreshedRoom.gameState.currentPlayer];
+      const isChooser = current?.playerId === socket.id;
+      const choices = Array.isArray(refreshedRoom.gameState.wordChoices)
+        ? refreshedRoom.gameState.wordChoices
+        : [];
 
-    if (isChooser && choices.length > 0) {
-      socket.emit(GameEvent.CHOOSE_WORD, {
-        words: choices,
-        phaseDurationSec: effectiveDurationSec,
-        phaseEndsAtMs: effectiveEndsAtMs,
-        // Backwards-compat fields (will be removed after client migration)
-        time: effectiveDurationSec,
-        timerStartedAtMs: new Date(refreshedRoom.gameState.timerStartedAt).getTime(),
-      });
-    } else if (current) {
-      socket.emit(GameEvent.CHOOSING_WORD, {
-        currentPlayer: current,
-        phaseDurationSec: effectiveDurationSec,
-        phaseEndsAtMs: effectiveEndsAtMs,
-        // Backwards-compat fields (will be removed after client migration)
-        time: effectiveDurationSec,
-        timerStartedAtMs: new Date(refreshedRoom.gameState.timerStartedAt).getTime(),
-      });
+      if (isChooser && choices.length > 0) {
+        socket.emit(GameEvent.CHOOSE_WORD, {
+          words: choices,
+          phaseDurationSec: effectiveDurationSec,
+          phaseEndsAtMs: effectiveEndsAtMs,
+          // Backwards-compat fields (will be removed after client migration)
+          time: effectiveDurationSec,
+          timerStartedAtMs: new Date(refreshedRoom.gameState.timerStartedAt).getTime(),
+        });
+      } else if (current) {
+        socket.emit(GameEvent.CHOOSING_WORD, {
+          currentPlayer: current,
+          phaseDurationSec: effectiveDurationSec,
+          phaseEndsAtMs: effectiveEndsAtMs,
+          // Backwards-compat fields (will be removed after client migration)
+          time: effectiveDurationSec,
+          timerStartedAtMs: new Date(refreshedRoom.gameState.timerStartedAt).getTime(),
+        });
+      }
     }
   }
   
