@@ -170,7 +170,6 @@ export enum GameEvent {
 
   // Voice Events
   VOICE_SIGNAL = "voiceSignal",
-  VOICE_ADD_PEER = "voiceAddPeer", // ✅ Server-determined peer creation
   VOICE_USER_JOINED = "voiceUserJoined",
   VOICE_USER_LEFT = "voiceUserLeft",
   VOICE_USER_MUTED = "voiceUserMuted",
