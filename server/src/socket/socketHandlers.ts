@@ -990,6 +990,35 @@ export function setupSocket(io: Server) {
         socket.to(roomId).emit(GameEvent.VOICE_USER_JOINED, {
           playerId: socket.id
         });
+
+        // ✅ Server-determined peer creation - prevents race conditions
+        // Tell each existing user to create a connection with the new user (they initiate)
+        currentVoiceUsers.forEach(existingUser => {
+          io.to(existingUser.playerId).emit(GameEvent.VOICE_ADD_PEER, {
+            peerId: socket.id,
+            shouldCreateOffer: true // Existing users initiate to new user
+          });
+          
+          logger.debug("Instructing existing user to connect", {
+            existingUser: existingUser.playerId,
+            newUser: socket.id,
+            shouldCreateOffer: true
+          });
+        });
+
+        // Tell the new user to prepare for connections (they wait for offers)
+        currentVoiceUsers.forEach(existingUser => {
+          socket.emit(GameEvent.VOICE_ADD_PEER, {
+            peerId: existingUser.playerId,
+            shouldCreateOffer: false // New user waits for offers from existing users
+          });
+          
+          logger.debug("Instructing new user to await connection", {
+            newUser: socket.id,
+            existingUser: existingUser.playerId,
+            shouldCreateOffer: false
+          });
+        });
       } catch (error) {
         logger.error("Error in VOICE_USER_JOINED", { socketId: socket.id, error });
       }
