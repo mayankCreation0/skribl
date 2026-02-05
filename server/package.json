@@ -1,6 +1,6 @@
 {
   "name": "syncdrawguess-server",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "main": "dist/src/server.js",
   "scripts": {
     "dev": "ts-node-dev --clear ./src/server.ts",
