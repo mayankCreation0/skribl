@@ -330,6 +330,9 @@ const GameHeader = () => {
             setShowSettingsModal(false);
             setShowMusicPlayer(true);
           }}
+          showGameControls={true}
+          onResumeGame={handleResume}
+          onExitGame={handleReturnHome}
         />
 
         {/* Pause Modal - Mobile (for returning home) */}
