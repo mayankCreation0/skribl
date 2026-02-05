@@ -81,8 +81,6 @@ jobs:
           LOG_LEVEL: info
           MAX_PLAYERS_PER_ROOM: "8"
           ROOM_TTL_SECONDS: "3600"
-          RECONNECTION_TIMEOUT_SECONDS: "30"
-          RECONNECTION_TTL_SECONDS: "50"
           EOF
           echo "📋 Environment variables configured:"
           cat env-vars.yaml

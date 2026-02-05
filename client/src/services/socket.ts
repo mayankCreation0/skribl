@@ -20,8 +20,6 @@ class SocketService {
   private timeSyncTimer: NodeJS.Timeout | null = null
   private serverTimeOffsetMs = 0
   private bestRttMs: number | null = null
-  private disconnectToastTimer: NodeJS.Timeout | null = null
-  private readonly DISCONNECT_TOAST_DELAY = 3000 // Only show disconnect toast after 3 seconds
 
   /**
    * Initialize socket connection with proper configuration
@@ -39,11 +37,9 @@ class SocketService {
       reconnection: true,
       reconnectionDelay: this.RECONNECT_DELAY,
       reconnectionAttempts: this.MAX_RECONNECT_ATTEMPTS,
-      timeout: 20000, // FIXED: Match server's ping settings (was 10000ms)
+      timeout: 10000,
       transports: ['websocket', 'polling'], // WebSocket first for production (faster), fallback to polling
       upgrade: true, // Allow upgrade between transports
-      forceNew: false, // Reuse existing connection if possible
-      closeOnBeforeunload: false, // Don't close on page navigation (for reconnection)
       auth: (cb) => {
         // Send player token with connection for reconnection support
         cb({
@@ -114,12 +110,6 @@ class SocketService {
       console.log('✅ Socket connected:', this.socket?.id)
       this.startTimeSync()
       
-      // Clear disconnect toast timer if reconnected quickly
-      if (this.disconnectToastTimer) {
-        clearTimeout(this.disconnectToastTimer)
-        this.disconnectToastTimer = null
-      }
-      
       // Show reconnection success if we were offline
       if (this.messageQueue.length > 0) {
         toast({
@@ -135,23 +125,6 @@ class SocketService {
       console.log('❌ Socket disconnected:', reason)
       this.stopTimeSync()
       
-      // Clear any existing disconnect toast timer
-      if (this.disconnectToastTimer) {
-        clearTimeout(this.disconnectToastTimer)
-      }
-      
-      // Only show disconnect toast after delay (avoid showing for temporary hiccups)
-      this.disconnectToastTimer = setTimeout(() => {
-        // Only show if still disconnected after delay
-        if (!this.socket?.connected) {
-          toast({
-            title: "Disconnected",
-            description: "Lost connection to server. Attempting to reconnect...",
-            variant: "destructive",
-          })
-        }
-      }, this.DISCONNECT_TOAST_DELAY)
-      
       // If server disconnected us, attempt manual reconnection
       if (reason === 'io server disconnect') {
         this.scheduleReconnect()
@@ -160,22 +133,11 @@ class SocketService {
 
     this.socket.on('connect_error', (error) => {
       console.error('❌ Connection error:', error.message)
-      
-      // Don't show toast during reconnection attempts - only if network is truly down
-      if (!this.isOnline) {
-        // Network is offline - handled by offline event
-        return
-      }
-      
-      // Only show toast if this is not a reconnection attempt (initial connection failure)
-      // Socket.IO will automatically retry, so we don't need to spam toasts
-      if (!this.socket?.recovered && !this.socket?.active) {
-        toast({
-          title: "Connection Error",
-          description: "Unable to connect to the server. Please check your internet connection.",
-          variant: "destructive",
-        })
-      }
+      toast({
+        title: "Connection Error",
+        description: "Unable to connect to the server. Please check your internet connection.",
+        variant: "destructive",
+      })
     })
 
     this.socket.on('reconnect_attempt', (attemptNumber) => {
