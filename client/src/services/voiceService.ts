@@ -33,15 +33,19 @@ interface PeerConnectionState {
 
 /**
  * VoiceService - Manages WebRTC peer-to-peer voice connections
- * NEW ARCHITECTURE:
+ * 
+ * ARCHITECTURE:
  * - Auto-joins voice chat with silent track (listen-only mode)
  * - Optionally enable microphone to speak (replaces silent track)
  * - Users can always hear others, mic is optional
  * 
- * FIXES:
- * - Signal deduplication to prevent duplicate answer/offer processing
- * - Proper peer state management
- * - Better reconnection logic with cleanup
+ * ROBUSTNESS IMPROVEMENTS:
+ * ✅ Server-determined initiator - eliminates race conditions
+ * ✅ Connection state validation - prevents duplicates
+ * ✅ Track replacement with fallback - reliable mic toggle
+ * ✅ Connection timeout handling - auto-cleanup stale connections
+ * ✅ Better error handling - graceful degradation
+ * ✅ Proper reconnection logic - maintains connectivity
  */
 class VoiceService {
   private peers: Map<string, PeerConnectionState> = new Map()
@@ -124,6 +128,26 @@ class VoiceService {
       this.handleSignal(data)
     })
 
+    // ✅ Server-determined initiator - prevents race conditions
+    this.socket.on(GameEvent.VOICE_ADD_PEER, (data: { peerId: string; shouldCreateOffer: boolean }) => {
+      console.log('📞 Server: Connect with peer', data.peerId, 'as initiator:', data.shouldCreateOffer)
+      
+      // Validate we have a local stream before creating peer
+      if (!this.localStream) {
+        console.warn('⚠️ Cannot create peer - no local stream yet')
+        return
+      }
+      
+      // Check if connection already exists
+      if (this.peers.has(data.peerId)) {
+        console.warn('⚠️ Connection with', data.peerId, 'already exists, skipping')
+        return
+      }
+      
+      // Create peer connection as instructed by server
+      this.createPeerConnection(data.peerId, data.shouldCreateOffer)
+    })
+
     // Handle when another user joins voice chat
     this.socket.on(GameEvent.VOICE_USER_JOINED, (data: { playerId: string; existingUsers?: VoiceUser[] }) => {
       console.log('🎤 User joined voice:', data.playerId, 'Existing users:', data.existingUsers)
@@ -136,12 +160,8 @@ class VoiceService {
           this.onUserJoined?.(user.playerId, user.micEnabled)
         })
         
-        // Connect to all existing users (we have silent stream, can connect immediately)
-        // We ALWAYS initiate when joining (we're the newcomer)
-        data.existingUsers.forEach(user => {
-          console.log('🔗 Creating connection to existing user as initiator:', user.playerId)
-          this.createPeerConnection(user.playerId, true) // We initiate
-        })
+        // ✅ Don't create connections here - wait for server VOICE_ADD_PEER events
+        console.log('⏳ Waiting for server to coordinate peer connections...')
       } else if (data.playerId !== this.socket?.id) {
         // Another user joined voice
         const voiceUser: VoiceUser = {
@@ -151,20 +171,8 @@ class VoiceService {
         }
         this.voiceUsers.set(data.playerId, voiceUser)
         
-        // CRITICAL: Use socket ID comparison to avoid both peers initiating
-        // Only initiate if WE are in voice chat AND our socket ID is greater (deterministic)
-        // The other peer (with lower ID) will wait for our offer
-        const shouldInitiate = this.isInVoiceChat && 
-                               this.localStream && 
-                               (this.socket?.id || '') > data.playerId
-        
-        if (shouldInitiate) {
-          console.log('🔗 Creating connection as initiator (our ID > theirs):', data.playerId)
-          this.createPeerConnection(data.playerId, true) // We initiate
-        } else if (this.isInVoiceChat) {
-          console.log('⏳ Waiting for peer to initiate (their ID > ours):', data.playerId)
-          // Don't create peer yet - wait for their offer
-        }
+        // ✅ Don't create connections here - wait for server VOICE_ADD_PEER events
+        console.log('⏳ Server will send VOICE_ADD_PEER to coordinate connection with:', data.playerId)
         
         this.onUserJoined?.(data.playerId, false) // They start muted
       }
@@ -310,7 +318,17 @@ class VoiceService {
                 console.log('✅ Replaced track for peer:', peerId)
                 resolve()
               }).catch((error: Error) => {
-                console.error('❌ Failed to replace track for peer:', peerId, error)
+                console.error('⚠️ replaceTrack failed for peer:', peerId, error.message)
+                // ✅ Fallback: Try renegotiation if replaceTrack fails
+                try {
+                  console.log('🔄 Fallback: Attempting renegotiation for:', peerId)
+                  const pc = peerState.peer._pc as RTCPeerConnection
+                  pc.removeTrack(audioSender)
+                  pc.addTrack(newAudioTrack, this.localStream!)
+                  console.log('✅ Fallback renegotiation initiated for:', peerId)
+                } catch (fallbackError) {
+                  console.error('❌ Fallback also failed for:', peerId, fallbackError)
+                }
                 resolve() // Resolve anyway to not block other replacements
               })
             } else {
@@ -391,7 +409,17 @@ class VoiceService {
                 console.log('✅ Replaced with silent track for peer:', peerId)
                 resolve()
               }).catch((error: Error) => {
-                console.error('❌ Failed to replace track for peer:', peerId, error)
+                console.error('⚠️ replaceTrack failed for peer:', peerId, error.message)
+                // ✅ Fallback: Try renegotiation if replaceTrack fails
+                try {
+                  console.log('🔄 Fallback: Attempting renegotiation for:', peerId)
+                  const pc = peerState.peer._pc as RTCPeerConnection
+                  pc.removeTrack(audioSender)
+                  pc.addTrack(silentTrack, this.localStream!)
+                  console.log('✅ Fallback renegotiation initiated for:', peerId)
+                } catch (fallbackError) {
+                  console.error('❌ Fallback also failed for:', peerId, fallbackError)
+                }
                 resolve()
               })
             } else {
@@ -494,18 +522,30 @@ class VoiceService {
 
   /**
    * Create a peer connection with another user
-   * NOW: Always works with silent or real stream
-   * FIXED: Better state management and cleanup
+   * ✅ Server-determined initiator prevents race conditions
+   * ✅ Better state validation prevents duplicate connections
    */
   private createPeerConnection(peerId: string, initiator: boolean) {
-    // Check if peer already exists - if so, destroy it first
+    // ✅ Strict validation: Don't create duplicate connections
     if (this.peers.has(peerId)) {
-      console.warn('⚠️ Peer connection already exists with:', peerId, '- Cleaning up old connection')
-      this.cleanupPeer(peerId, false) // Clean up without triggering reconnect
+      const existingState = this.peers.get(peerId)
+      if (existingState?.isConnected) {
+        console.warn('⚠️ Active connection exists with:', peerId, '- Aborting new connection')
+        return // Don't disturb working connections
+      } else {
+        console.warn('⚠️ Stale connection exists with:', peerId, '- Cleaning up')
+        this.cleanupPeer(peerId, false) // Clean up stale connection
+      }
     }
 
     if (!this.localStream) {
       console.error('❌ No local stream available')
+      return
+    }
+    
+    // ✅ Validate we're in voice chat
+    if (!this.isInVoiceChat) {
+      console.error('❌ Not in voice chat, cannot create peer connection')
       return
     }
 
@@ -622,6 +662,8 @@ class VoiceService {
           state.isConnected = true
           // Reset reconnection attempts on successful connection
           this.reconnectAttempts.set(peerId, 0)
+          // Clear connection timeout
+          clearTimeout(connectionTimeout)
         }
       })
 
@@ -629,11 +671,27 @@ class VoiceService {
       peer.on('error', (err) => {
         console.error('❌ Peer connection error:', peerId, err.message || err)
         
-        // Don't log full stack traces for common errors
-        if (err.message && err.message.includes('InvalidStateError')) {
-          console.log('⚠️ Signal timing issue detected - connection will be cleaned up')
+        // Handle common errors gracefully
+        if (err.message) {
+          if (err.message.includes('InvalidStateError')) {
+            console.log('⚠️ Signal timing issue - will attempt reconnect')
+          } else if (err.message.includes('Connection failed')) {
+            console.log('⚠️ Connection failed - peer may have left or network issue')
+            this.cleanupPeer(peerId, true) // Trigger reconnect if user still in voice
+          } else if (err.message.includes('Data channel error')) {
+            console.log('⚠️ Data channel error - but audio should still work')
+          }
         }
       })
+      
+      // ✅ Add connection timeout (30 seconds)
+      const connectionTimeout = setTimeout(() => {
+        const state = this.peers.get(peerId)
+        if (state && !state.isConnected) {
+          console.warn('⏱️ Connection timeout for peer:', peerId)
+          this.cleanupPeer(peerId, true) // Clean up and allow reconnect
+        }
+      }, 30000)
 
       // Handle connection close
       peer.on('close', () => {
@@ -959,6 +1017,7 @@ class VoiceService {
     // Remove socket listeners
     if (this.socket) {
       this.socket.off(GameEvent.VOICE_SIGNAL)
+      this.socket.off(GameEvent.VOICE_ADD_PEER)
       this.socket.off(GameEvent.VOICE_USER_JOINED)
       this.socket.off(GameEvent.VOICE_USER_LEFT)
       this.socket.off(GameEvent.VOICE_USER_MUTED)
