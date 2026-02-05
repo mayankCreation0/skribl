@@ -463,6 +463,17 @@ export function setupSocket(io: Server) {
         // Verify player is current drawer (anti-cheat)
         const room = await getRoomFromSocket(socket);
         if (room && room.gameState.roomState === RoomState.DRAWING) {
+          // CRITICAL FIX: Validate currentPlayer index
+          if (room.gameState.currentPlayer >= room.players.length) {
+            logger.error("currentPlayer index out of bounds in DRAW event", {
+              socketId: socket.id,
+              roomId,
+              currentPlayer: room.gameState.currentPlayer,
+              playersLength: room.players.length
+            });
+            return;
+          }
+          
           const currentDrawer = room.players[room.gameState.currentPlayer];
           if (currentDrawer?.playerId !== socket.id) {
             logger.warn("Non-drawer attempting to draw", { 
@@ -636,6 +647,18 @@ export function setupSocket(io: Server) {
         // Track player activity (for AFK detection)
         await updatePlayerActivity(room.roomId, socket.id);
 
+        // CRITICAL FIX: Validate currentPlayer index
+        if (room.gameState.currentPlayer >= room.players.length) {
+          socket.emit("error", "Invalid game state. Please refresh.");
+          logger.error("currentPlayer index out of bounds in WORD_SELECT", {
+            socketId: socket.id,
+            roomId: room.roomId,
+            currentPlayer: room.gameState.currentPlayer,
+            playersLength: room.players.length
+          });
+          return;
+        }
+        
         // Verify it's the current player's turn
         const currentPlayer = room.players[room.gameState.currentPlayer];
         if (!currentPlayer || currentPlayer.playerId !== socket.id) {
