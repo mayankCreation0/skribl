@@ -489,8 +489,15 @@ const io = new Server(server, {
     methods: ["GET", "POST"],
   },
   maxHttpBufferSize: 1e6, // 1MB max message size
-  pingTimeout: 60000,
-  pingInterval: 25000,
+  // ✅ CRITICAL FIX: Reduced ping timeouts for faster disconnect detection
+  // Old: 60s timeout, 25s interval - way too long for production
+  // New: 20s timeout, 10s interval - matches MiroTalk and Socket.IO defaults
+  pingTimeout: 20000,    // 20 seconds (was 60s)
+  pingInterval: 10000,   // 10 seconds (was 25s)
+  // ✅ Transport configuration for better reliability
+  transports: ['polling', 'websocket'], // Try polling first, then upgrade
+  upgradeTimeout: 10000, // 10 second upgrade timeout
+  connectTimeout: 45000, // Total connection timeout
 });
 
 // Setup Redis Adapter for multi-server support
