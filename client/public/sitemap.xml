@@ -8,7 +8,7 @@
   <!-- Home Page -->
   <url>
     <loc>https://skribl.vercel.app/</loc>
-    <lastmod>2025-01-01</lastmod>
+    <lastmod>2026-02-07</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
     <image:image>
@@ -16,6 +16,30 @@
       <image:title>skribl - Multiplayer Drawing Game with Voice Chat</image:title>
       <image:caption>Free online multiplayer drawing and guessing game with integrated voice chat</image:caption>
     </image:image>
+  </url>
+  
+  <!-- How to Play Page -->
+  <url>
+    <loc>https://skribl.vercel.app/how-to-play</loc>
+    <lastmod>2026-02-07</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  
+  <!-- FAQ Page -->
+  <url>
+    <loc>https://skribl.vercel.app/faq</loc>
+    <lastmod>2026-02-07</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  
+  <!-- About Page -->
+  <url>
+    <loc>https://skribl.vercel.app/about</loc>
+    <lastmod>2026-02-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
   </url>
   
 </urlset>

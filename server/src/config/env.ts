@@ -51,8 +51,10 @@ const envSchema = z.object({
   AFK_CHECK_INTERVAL_SECONDS: z.string().default("60").transform(Number), // Check for AFK players every minute
   
   // Reconnection
-  RECONNECTION_TTL_SECONDS: z.string().default("25").transform(Number), // Redis TTL for reconnection data (must be > RECONNECTION_TIMEOUT + cleanup interval)
-  RECONNECTION_TIMEOUT_SECONDS: z.string().default("15").transform(Number), // How long to wait before kicking disconnected player
+  // ✅ CRITICAL FIX: Reduced from 25s/15s to 10s/5s for faster game recovery
+  // Old values caused games to be stuck for too long waiting for disconnected players
+  RECONNECTION_TTL_SECONDS: z.string().default("10").transform(Number), // Redis TTL for reconnection data (must be > RECONNECTION_TIMEOUT + cleanup interval)
+  RECONNECTION_TIMEOUT_SECONDS: z.string().default("5").transform(Number), // How long to wait before kicking disconnected player (reduced from 15s)
   
   // Monitoring
   SENTRY_DSN: z.string().optional(),

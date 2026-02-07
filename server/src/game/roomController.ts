@@ -36,6 +36,7 @@ import {
 } from "../constants";
 import { GameMetrics } from "../utils/metrics";
 import { logger } from "../config/logger";
+import { RedisLock } from "../utils/redisLock"; // ✅ CRITICAL FIX: Import Redis lock for race condition prevention
 
 // Track drawing data saves to avoid excessive Redis writes
 const roomDrawSaveTimers = new Map<string, NodeJS.Timeout>();
@@ -979,10 +980,27 @@ export async function handleNewPlayerJoin(
   playerData: PlayerData,
   language: Languages
 ) {
-  const room = await getRedisRoom(roomId);
-  if (!room) {
-    return handleNewRoom(io, socket, playerData, language, false);
+  // ✅ CRITICAL FIX: Acquire lock before reading/modifying room
+  // This prevents race conditions when multiple players join simultaneously
+  const lockKey = RedisLock.getRoomLockKey(roomId);
+  const lockAcquired = await RedisLock.acquire(lockKey);
+  
+  if (!lockAcquired) {
+    socket.emit("error", "Server is busy. Please try again in a moment.");
+    logger.warn("Failed to acquire room lock for join", { 
+      roomId, 
+      socketId: socket.id,
+      playerName: playerData.name 
+    });
+    return;
   }
+
+  try {
+    const room = await getRedisRoom(roomId);
+    if (!room) {
+      await RedisLock.release(lockKey);
+      return handleNewRoom(io, socket, playerData, language, false);
+    }
 
   // Ensure public rooms also have a host/creator.
   // (Legacy compatibility: older public rooms were created with creator = null.)
@@ -1185,6 +1203,10 @@ export async function handleNewPlayerJoin(
 
   if (room.gameState.roomState != RoomState.NOT_STARTED) {
     handleInBetweenJoin(roomId, socket, io);
+  }
+  } finally {
+    // ✅ Always release the lock, even if there's an error
+    await RedisLock.release(lockKey);
   }
 }
 

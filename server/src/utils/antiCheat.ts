@@ -23,7 +23,9 @@ const bannedIPs = new Set<string>();
 // Thresholds
 const MAX_DRAW_ACTIONS_PER_SECOND = 50;
 const MAX_GUESSES_PER_MINUTE = 30;
-const MAX_ROOM_JOINS_PER_MINUTE = 10;
+// ✅ CRITICAL FIX: Increased from 10 to 30 to allow multiple players joining same room
+// Old value of 10 was blocking legitimate joins when 5-6 players joined simultaneously
+const MAX_ROOM_JOINS_PER_MINUTE = 30; // Increased to handle burst joins
 const SUSPICIOUS_CORRECT_GUESS_RATIO = 0.9; // 90% correct is suspicious
 const MIN_GUESSES_FOR_RATIO_CHECK = 10;
 
