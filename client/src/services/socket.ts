@@ -20,6 +20,11 @@ class SocketService {
   private timeSyncTimer: NodeJS.Timeout | null = null
   private serverTimeOffsetMs = 0
   private bestRttMs: number | null = null
+  // ✅ CRITICAL FIX: Add heartbeat to detect frozen/stale connections
+  private heartbeatTimer: NodeJS.Timeout | null = null
+  // ✅ CRITICAL FIX: Track visibility to detect backgrounded tabs
+  private visibilityListenersSetup = false
+  private wasBackgrounded = false
 
   /**
    * Initialize socket connection with proper configuration
@@ -50,6 +55,7 @@ class SocketService {
 
     this.setupEventHandlers()
     this.setupNetworkListeners()
+    this.setupVisibilityListeners() // ✅ NEW: Detect when tab becomes visible
     this.isInitialized = true
 
     return this.socket
@@ -101,6 +107,69 @@ class SocketService {
   }
 
   /**
+   * ✅ CRITICAL FIX: Set up page visibility listeners
+   * Detects when tab is backgrounded/foregrounded to handle stale connections
+   */
+  private setupVisibilityListeners() {
+    if (this.visibilityListenersSetup) return
+    
+    document.addEventListener('visibilitychange', this.handleVisibilityChange)
+    this.visibilityListenersSetup = true
+    
+    console.log('👁️ Visibility listeners registered')
+  }
+
+  /**
+   * ✅ CRITICAL FIX: Handle tab visibility changes
+   * When user comes back to tab, verify socket is still connected
+   */
+  private handleVisibilityChange = () => {
+    if (document.hidden) {
+      // Tab is now hidden (backgrounded)
+      console.log('👻 Tab backgrounded')
+      this.wasBackgrounded = true
+    } else {
+      // Tab is now visible (foregrounded)
+      console.log('👁️ Tab foregrounded')
+      
+      if (this.wasBackgrounded) {
+        this.wasBackgrounded = false
+        
+        // ✅ CRITICAL: Check if socket is actually connected
+        // The socket might have been disconnected while backgrounded
+        // but the client didn't receive the event due to throttling
+        if (this.socket) {
+          // Check both socket.connected and active state
+          const isActuallyConnected = this.socket.connected && this.socket.active
+          
+          if (!isActuallyConnected) {
+            console.warn('⚠️ Socket appears disconnected after backgrounding. Forcing reconnection...')
+            
+            toast({
+              title: "Connection Lost",
+              description: "You were disconnected while in the background. Reconnecting...",
+              variant: "destructive",
+            })
+            
+            // Force disconnect and reconnect
+            this.socket.disconnect()
+            
+            // Small delay to ensure clean disconnect
+            setTimeout(() => {
+              this.connect()
+            }, 500)
+          } else {
+            console.log('✅ Socket still connected after backgrounding')
+            
+            // ✅ ENHANCED: Verify server can still see us (not just client thinks we're connected)
+            this.verifyConnectionWithServer()
+          }
+        }
+      }
+    }
+  }
+
+  /**
    * Set up connection event handlers
    */
   private setupEventHandlers() {
@@ -109,6 +178,7 @@ class SocketService {
     this.socket.on('connect', () => {
       console.log('✅ Socket connected:', this.socket?.id)
       this.startTimeSync()
+      this.startHeartbeat() // ✅ Start heartbeat
       
       // Show reconnection success if we were offline
       if (this.messageQueue.length > 0) {
@@ -124,6 +194,7 @@ class SocketService {
     this.socket.on('disconnect', (reason) => {
       console.log('❌ Socket disconnected:', reason)
       this.stopTimeSync()
+      this.stopHeartbeat() // ✅ Stop heartbeat
       
       // If server disconnected us, attempt manual reconnection
       if (reason === 'io server disconnect') {
@@ -179,7 +250,6 @@ class SocketService {
     while (this.messageQueue.length > 0) {
       const message = this.messageQueue.shift()
       if (message) {
-        // @ts-expect-error - socket.io supports variadic args
         this.socket.emit(message.event, ...message.args)
       }
     }
@@ -236,7 +306,6 @@ class SocketService {
     }
 
     if (this.socket.connected) {
-      // @ts-expect-error - socket.io supports variadic args
       this.socket.emit(event, ...args)
     } else {
       // Queue message for later when reconnected
@@ -309,6 +378,7 @@ class SocketService {
   destroy() {
     this.disconnect()
     this.stopTimeSync()
+    this.stopHeartbeat() // ✅ Stop heartbeat on destroy
     
     if (this.socket) {
       this.socket.removeAllListeners()
@@ -320,6 +390,12 @@ class SocketService {
       window.removeEventListener('online', this.handleOnline)
       window.removeEventListener('offline', this.handleOffline)
       this.networkListenersSetup = false
+    }
+
+    // Remove visibility listeners
+    if (this.visibilityListenersSetup) {
+      document.removeEventListener('visibilitychange', this.handleVisibilityChange)
+      this.visibilityListenersSetup = false
     }
 
     this.messageQueue = []
@@ -379,6 +455,71 @@ class SocketService {
       this.timeSyncTimer = null
     }
     this.bestRttMs = null
+  }
+
+  /**
+   * ✅ CRITICAL FIX: Heartbeat to detect frozen/stale connections
+   * Sends ping every 5 seconds to detect connection issues faster than Socket.IO defaults
+   */
+  private startHeartbeat() {
+    if (this.heartbeatTimer) return
+    
+    // Send heartbeat every 5 seconds
+    this.heartbeatTimer = setInterval(() => {
+      if (this.socket?.connected) {
+        this.socket.emit('heartbeat', { 
+          timestamp: Date.now(),
+          socketId: this.socket.id
+        })
+      }
+    }, 5000)
+    
+    console.log('💓 Heartbeat started')
+  }
+
+  private stopHeartbeat() {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer)
+      this.heartbeatTimer = null
+      console.log('💔 Heartbeat stopped')
+    }
+  }
+
+  /**
+   * ✅ CRITICAL FIX: Verify connection with server after backgrounding
+   * Client might think it's connected but server already disconnected it
+   */
+  private verifyConnectionWithServer() {
+    if (!this.socket?.connected) return
+    
+    let responded = false
+    const verificationTimeout = setTimeout(() => {
+      if (!responded) {
+        console.error('❌ Server did not respond to ping - forcing reconnection')
+        
+        toast({
+          title: "Connection Lost",
+          description: "Server connection lost. Reconnecting...",
+          variant: "destructive",
+        })
+        
+        // Server doesn't see us anymore, force reconnect
+        this.socket?.disconnect()
+        setTimeout(() => this.connect(), 500)
+      }
+    }, 3000) // 3 second timeout
+    
+    // Send ping and wait for pong
+    this.socket.emit('heartbeat', { 
+      timestamp: Date.now(),
+      socketId: this.socket.id,
+      afterBackground: true
+    }, () => {
+      // Server acknowledged our ping
+      responded = true
+      clearTimeout(verificationTimeout)
+      console.log('✅ Server verified connection after backgrounding')
+    })
   }
 
   getServerNowMs(): number {

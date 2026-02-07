@@ -69,6 +69,10 @@ interface VoiceUserState {
 }
 const roomVoiceUsers = new Map<string, Map<string, VoiceUserState>>();
 
+// ✅ CRITICAL FIX: Track heartbeats to detect stale/frozen connections
+const lastHeartbeat = new Map<string, number>();
+const STALE_CONNECTION_TIMEOUT = 15000; // 15 seconds without heartbeat = stale
+
 /**
  * Clean up voice users for a room (prevents memory leak)
  * Call this when a room is deleted
@@ -156,8 +160,62 @@ setInterval(() => {
   }
 }, 60000); // Clean every minute
 
+// ✅ CRITICAL FIX: Check for stale connections every 10 seconds
+// This detects frozen/zombie connections that stop sending heartbeats
+setInterval(() => {
+  const now = Date.now();
+  let staleCount = 0;
+  
+  for (const [socketId, lastBeat] of lastHeartbeat.entries()) {
+    if (now - lastBeat > STALE_CONNECTION_TIMEOUT) {
+      logger.warn("Stale connection detected, forcing disconnect", { 
+        socketId,
+        lastHeartbeat: new Date(lastBeat).toISOString(),
+        timeSinceLastBeat: `${Math.round((now - lastBeat) / 1000)}s`
+      });
+      
+      // Find and disconnect the stale socket
+      const io = global.socketIoInstance as Server | undefined;
+      if (io) {
+        const socket = io.sockets.sockets.get(socketId);
+        if (socket) {
+          socket.disconnect(true);
+        }
+      }
+      
+      lastHeartbeat.delete(socketId);
+      staleCount++;
+    }
+  }
+  
+  if (staleCount > 0) {
+    logger.info("Cleaned up stale connections", { count: staleCount });
+  }
+}, 10000); // Check every 10 seconds
+
 export function setupSocket(io: Server) {
+  // ✅ Store io instance globally for stale connection cleanup
+  (global as any).socketIoInstance = io;
+  
   io.on(GameEvent.CONNECT, async (socket: Socket) => {
+    // ✅ CRITICAL FIX: Heartbeat handler to detect stale connections
+    // Support both callback and no-callback versions
+    socket.on("heartbeat", (data: { timestamp: number; socketId?: string; afterBackground?: boolean }, callback?: () => void) => {
+      lastHeartbeat.set(socket.id, Date.now());
+      
+      // If this is a verification ping after backgrounding, log it
+      if (data.afterBackground) {
+        logger.info("Client verified connection after backgrounding", { 
+          socketId: socket.id 
+        });
+      }
+      
+      // Acknowledge if callback provided (for verification)
+      if (typeof callback === 'function') {
+        callback();
+      }
+    });
+
     // TIME SYNC (server authoritative clock)
     socket.on("time_sync", (clientSentAt: number, cb?: (serverNowMs: number) => void) => {
       try {
@@ -810,42 +868,72 @@ export function setupSocket(io: Server) {
         
         logger.info("User disconnected", { socketId: socket.id });
 
+        // ✅ Clean up heartbeat tracking
+        lastHeartbeat.delete(socket.id);
+
         // Get room before handling player left
         const room = await getRoomFromSocket(socket);
         const player = room?.players.find((p) => p.playerId === socket.id);
 
+        // ✅ CRITICAL FIX: Add timeout to Redis operations to prevent blocking
         // Update lastSeenAt timestamp for reconnection timeout tracking
         if (room && player) {
           player.lastSeenAt = new Date();
-          await setRedisRoom(room.roomId, room);
+          
+          try {
+            // Timeout Redis operation after 1 second
+            await Promise.race([
+              setRedisRoom(room.roomId, room),
+              new Promise((_, reject) => 
+                setTimeout(() => reject(new Error('Redis timeout')), 1000)
+              )
+            ]);
+          } catch (error) {
+            logger.error("Failed to update room on disconnect (non-fatal)", { 
+              socketId: socket.id, 
+              roomId: room.roomId,
+              error 
+            });
+            // Continue with disconnect - don't block on Redis failure
+          }
         }
 
         // Store reconnection data if player was in a game
         if (room && player && auth?.playerToken) {
-          await storeReconnectionData(socket, room, player);
-          
-          // Don't immediately remove player - give grace period
-          // Broadcast "player disconnected" instead of "player left"
-          socket.to(room.roomId).emit("player_disconnected", {
-            playerName: player.name,
-            playerId: socket.id,
-          });
-          
-          // Schedule removal after grace period using playerToken
-          const disconnectedSocketId = socket.id; // Store socket ID before disconnect
-          const playerTokenForTimeout = auth.playerToken!; // Store token for timeout
-          
-          logger.info("Player disconnected, reconnection data stored", {
-            playerName: player.name,
-            socketId: disconnectedSocketId,
-            roomId: room.roomId,
-            timeoutSeconds: config.RECONNECTION_TIMEOUT_SECONDS,
-            ttlSeconds: config.RECONNECTION_TTL_SECONDS,
-          });
-          
-          // NOTE: Player removal after timeout is handled by the reconnectionCleanup worker
-          // This is Cloud Run compatible - the worker checks Redis periodically for expired reconnection data
-          // The old setTimeout approach didn't work on Cloud Run because timers are lost on instance restarts
+          try {
+            // Timeout reconnection data storage after 1 second
+            await Promise.race([
+              storeReconnectionData(socket, room, player),
+              new Promise((_, reject) => 
+                setTimeout(() => reject(new Error('Redis timeout')), 1000)
+              )
+            ]);
+            
+            // Don't immediately remove player - give grace period
+            // Broadcast "player disconnected" instead of "player left"
+            socket.to(room.roomId).emit("player_disconnected", {
+              playerName: player.name,
+              playerId: socket.id,
+            });
+            
+            logger.info("Player disconnected, reconnection data stored", {
+              playerName: player.name,
+              socketId: socket.id,
+              roomId: room.roomId,
+              timeoutSeconds: config.RECONNECTION_TIMEOUT_SECONDS,
+              ttlSeconds: config.RECONNECTION_TTL_SECONDS,
+            });
+            
+            // NOTE: Player removal after timeout is handled by the reconnectionCleanup worker
+            // This is Cloud Run compatible - the worker checks Redis periodically for expired reconnection data
+          } catch (error) {
+            logger.warn("Failed to store reconnection data, removing player immediately", { 
+              socketId: socket.id,
+              error 
+            });
+            // If Redis is down, remove player immediately instead of waiting
+            await handlePlayerLeft(socket, io);
+          }
         } else {
           // Not in a game or no token, remove immediately
           await handlePlayerLeft(socket, io);
